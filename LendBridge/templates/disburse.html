@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block title %}Transfer Money — LendBridge{% endblock %}
+{% block content %}
+<style>
+.step-bar{display:flex;margin-bottom:2.5rem}
+.step{flex:1;display:flex;flex-direction:column;align-items:center;position:relative}
+.step:not(:last-child)::after{content:'';position:absolute;top:20px;left:50%;width:100%;height:2px;background:var(--border);z-index:0}
+.step-dot{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:700;position:relative;z-index:1;border:2px solid var(--border);background:var(--surface)}
+.step-dot.done  {background:var(--green);border-color:var(--green);color:#0d0f14}
+.step-dot.active{background:var(--gold);border-color:var(--gold);color:#0d0f14}
+.step-dot.wait  {background:var(--surface2);color:var(--muted)}
+.step-label{font-size:.72rem;color:var(--muted);margin-top:.5rem;text-align:center;max-width:80px}
+.qr-wrap{background:#fff;border-radius:16px;padding:16px;display:inline-block;box-shadow:0 4px 32px rgba(0,0,0,.5);line-height:0}
+.qr-wrap img{width:240px;height:240px;display:block}
+.drow{display:flex;align-items:center;justify-content:space-between;padding:.875rem 1rem;background:var(--surface2);border-radius:8px;margin-bottom:.75rem}
+.drow .lbl{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.2rem}
+.drow .val{font-weight:600;font-size:.95rem;word-break:break-all}
+.cbtn{background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;padding:.3rem .75rem;font-size:.72rem;white-space:nowrap;font-family:inherit;transition:all .15s}
+.cbtn:hover{border-color:var(--gold);color:var(--gold)}
+.pulse{animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.app-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-top:.75rem}
+.app-btn{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.75rem .25rem;background:var(--surface2);border:1px solid var(--border);border-radius:10px;text-decoration:none;color:var(--text);transition:all .2s}
+.app-btn:hover{border-color:var(--gold-dim);transform:translateY(-1px)}
+.app-icon{font-size:1.5rem;line-height:1}
+.app-name{font-size:.68rem;color:var(--muted);font-weight:600}
+.utr-field{font-family:'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase}
+</style>
+
+<div style="max-width:700px;margin:0 auto">
+
+  <!-- Progress -->
+  <div class="step-bar fade-up">
+    <div class="step">
+      <div class="step-dot done">✓</div>
+      <div class="step-label">Offer accepted</div>
+    </div>
+    <div class="step">
+      <div class="step-dot {% if is_lender %}active{% else %}wait{% endif %}">2</div>
+      <div class="step-label">Lender transfers</div>
+    </div>
+    <div class="step">
+      <div class="step-dot wait">3</div>
+      <div class="step-label">Loan activated</div>
+    </div>
+  </div>
+
+  {# ══════════════════ LENDER VIEW ══════════════════ #}
+  {% if is_lender %}
+
+  <div class="page-header fade-up">
+    <h1>Send ₹{{ "{:,.0f}".format(loan.principal) }} to {{ loan.borrower_name }}</h1>
+    <p>Scan the QR with any UPI app. Amount and recipient are pre-filled automatically.</p>
+  </div>
+
+  <div style="background:rgba(62,207,142,.06);border:1px solid rgba(62,207,142,.2);border-radius:10px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:.85rem;color:var(--muted);line-height:1.6" class="fade-up d1">
+    <strong style="color:var(--green)">ℹ️ This is a real UPI payment QR.</strong>
+    It encodes the borrower's UPI ID and exact amount using the official NPCI standard.
+    Scanning it with GPay, PhonePe, Paytm, or any bank app will open a payment screen with everything filled in.
+    Money goes directly to the borrower's linked bank account — no intermediary.
+  </div>
+
+  <!-- Banner -->
+  <div style="display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,rgba(201,168,76,.12),rgba(62,207,142,.06));border:1px solid rgba(201,168,76,.2);border-radius:var(--radius);padding:1.25rem 1.5rem;margin-bottom:1.5rem" class="fade-up d1">
+    <div>
+      <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Transfer Exactly</div>
+      <div style="font-family:'Playfair Display',serif;font-size:2.5rem;color:var(--gold);line-height:1.1">₹{{ "{:,.2f}".format(loan.principal) }}</div>
+      <div style="font-size:.8rem;color:var(--muted);margin-top:.25rem">to <strong>{{ loan.borrower_upi }}</strong></div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">You earn back</div>
+      <div style="font-size:1.3rem;font-weight:600;color:var(--green)">₹{{ "{:,.2f}".format(loan.emi_amount) }}/mo</div>
+      <div style="font-size:.72rem;color:var(--muted)">× {{ loan.tenure_months }} months</div>
+    </div>
+  </div>
+
+  <div class="grid-2 fade-up d1" style="margin-bottom:1.5rem">
+
+    <!-- QR image — generated server-side, zero JS required -->
+    <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:1rem">
+      <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)">
+        UPI Payment QR Code
+      </div>
+
+      <div class="qr-wrap" id="qr-wrap-l">
+        <img src="/qr/disburse/{{ loan.id }}"
+             id="qr-img-l"
+             alt="UPI QR — scan with GPay, PhonePe, Paytm or any bank app"
+             style="width:240px;height:240px;display:block"
+             onerror="document.getElementById('qr-img-l').style.display='none';document.getElementById('qr-fallback-l').style.display='block'">
+        <div id="qr-fallback-l" style="display:none;width:240px;padding:1rem;text-align:center;font-size:.8rem;color:#333">
+          <div style="font-size:2rem">📱</div>
+          UPI ID: <strong style="word-break:break-all">{{ loan.borrower_upi }}</strong><br>
+          Amount: ₹{{ "{:,.2f}".format(loan.principal) }}
+        </div>
+      </div>
+
+      <div style="font-size:.72rem;color:var(--green);text-align:center;font-weight:600">
+        ✓ Real UPI QR — scan with any UPI app
+      </div>
+
+      <a href="/qr/disburse/{{ loan.id }}" download="upi-payment-qr.png" class="btn btn-ghost btn-sm">
+        ⬇ Save QR Image
+      </a>
+    </div>
+
+    <!-- Details + App links -->
+    <div class="card">
+      <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.875rem">Payment Details</div>
+
+      <div class="drow">
+        <div><div class="lbl">Recipient UPI ID</div><div class="val" style="color:var(--gold)">{{ loan.borrower_upi }}</div></div>
+        <button class="cbtn" onclick="cp('{{ loan.borrower_upi }}','UPI ID copied!')">Copy</button>
+      </div>
+      <div class="drow">
+        <div><div class="lbl">Recipient Name</div><div class="val">{{ loan.borrower_name }}</div></div>
+      </div>
+      <div class="drow">
+        <div><div class="lbl">Amount</div><div class="val" style="color:var(--gold)">₹{{ "{:,.2f}".format(loan.principal) }}</div></div>
+        <button class="cbtn" onclick="cp('{{ '%.2f'|format(loan.principal) }}','Amount copied!')">Copy</button>
+      </div>
+
+      <div style="margin-top:.875rem">
+        <div style="font-size:.7rem;color:var(--muted);margin-bottom:.5rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em">
+          Open directly in app (mobile)
+        </div>
+        <div class="app-grid">
+          <a href="{{ upi_url }}" class="app-btn">
+            <div class="app-icon">G</div><div class="app-name">GPay</div>
+          </a>
+          <a href="{{ upi_url }}" class="app-btn">
+            <div class="app-icon" style="color:#5f259f">◉</div><div class="app-name">PhonePe</div>
+          </a>
+          <a href="{{ upi_url }}" class="app-btn">
+            <div class="app-icon" style="color:#00baf2">P</div><div class="app-name">Paytm</div>
+          </a>
+          <a href="{{ upi_url }}" class="app-btn">
+            <div class="app-icon" style="color:#004c8c">B</div><div class="app-name">BHIM</div>
+          </a>
+        </div>
+        <div style="font-size:.7rem;color:var(--dim);margin-top:.4rem">
+          On mobile: tap to open app with amount pre-filled
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: UTR confirmation -->
+  <div class="card fade-up d2" style="border-color:rgba(201,168,76,.3)">
+    <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.25rem">
+      <div style="width:36px;height:36px;border-radius:50%;background:var(--gold);color:#0d0f14;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;flex-shrink:0">3</div>
+      <div>
+        <div style="font-weight:600">After paying — enter the UTR reference number</div>
+        <div style="font-size:.8rem;color:var(--muted)">This is the transaction ID from your UPI app. It proves the payment happened.</div>
+      </div>
+    </div>
+
+    <div style="background:rgba(74,158,255,.06);border:1px solid rgba(74,158,255,.15);border-radius:8px;padding:.875rem;font-size:.8rem;color:var(--muted);line-height:1.7;margin-bottom:1.25rem">
+      <strong style="color:var(--blue)">Where to find your UTR number after paying:</strong><br>
+      • <strong>GPay</strong> → tap the transaction → copy "UPI transaction ID" (12 digits)<br>
+      • <strong>PhonePe</strong> → History → tap transaction → "Transaction ID"<br>
+      • <strong>Paytm</strong> → Passbook → tap payment → "UTR No."<br>
+      • <strong>Any bank app</strong> → IMPS/NEFT receipt → 12-digit reference
+    </div>
+
+    <form method="POST" action="/loan/{{ loan.id }}/confirm-payment" onsubmit="return guardSubmit(event)">
+      <div class="form-group">
+        <label>UTR / Reference Number *</label>
+        <input type="text" name="utr" id="utrInput" class="utr-field"
+               placeholder="e.g. 123456789012"
+               maxlength="25" oninput="checkUTR(this)" required autocomplete="off">
+        <div id="utrStatus" style="margin-top:.4rem;font-size:.78rem"></div>
+        <div style="font-size:.72rem;color:var(--dim);margin-top:.3rem">
+          12 digits (IMPS/NEFT) or 12–22 alphanumeric characters (UPI)
+        </div>
+      </div>
+
+      <label style="display:flex;align-items:flex-start;gap:.75rem;cursor:pointer;margin-bottom:1.25rem;font-size:.875rem;color:var(--text)">
+        <input type="checkbox" id="ack" style="width:auto;margin-top:.15rem;flex-shrink:0"
+               onchange="document.getElementById('subBtn').disabled=!this.checked">
+        <span>
+          I confirm I have transferred <strong style="color:var(--gold)">₹{{ "{:,.2f}".format(loan.principal) }}</strong>
+          to <strong>{{ loan.borrower_name }}</strong> ({{ loan.borrower_upi }}) via UPI
+        </span>
+      </label>
+
+      <button type="submit" class="btn btn-primary" id="subBtn" disabled
+              style="width:100%;justify-content:center;padding:.875rem;font-size:1rem">
+        ✅ Confirm Transfer &amp; Activate Loan
+      </button>
+    </form>
+  </div>
+
+  {# ══════════════════ BORROWER VIEW ══════════════════ #}
+  {% elif is_borrower %}
+
+  <div class="page-header fade-up">
+    <h1>Waiting for Transfer</h1>
+    <p>{{ loan.lender_name }} will scan your QR and send money directly to your bank. Auto-refreshes every 10s.</p>
+  </div>
+
+  <div class="card fade-up d1" style="margin-bottom:1.5rem;border-color:rgba(245,158,11,.3)">
+    <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.25rem">
+      <div class="pulse" style="font-size:2rem">⏳</div>
+      <div>
+        <div style="font-weight:600;font-size:1rem">Awaiting ₹{{ "{:,.0f}".format(loan.principal) }} from {{ loan.lender_name }}</div>
+        <div style="font-size:.85rem;color:var(--muted)">They will scan your QR and pay directly to your UPI-linked bank account</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+      <div style="background:var(--surface2);border-radius:8px;padding:1rem;text-align:center">
+        <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">You will receive</div>
+        <div style="font-family:'Playfair Display',serif;font-size:2.2rem;color:var(--green)">₹{{ "{:,.0f}".format(loan.principal) }}</div>
+      </div>
+      <div style="background:var(--surface2);border-radius:8px;padding:1rem;text-align:center">
+        <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">To your UPI</div>
+        <div style="font-weight:700;font-size:.95rem;color:var(--gold);margin-top:.4rem;word-break:break-all">{{ loan.borrower_upi }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card fade-up d2" style="margin-bottom:1.5rem">
+    <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:1rem">
+      Your QR — Share with {{ loan.lender_name }}
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:1rem">
+      <div class="qr-wrap" id="qr-wrap-b">
+        <img src="/qr/disburse/{{ loan.id }}"
+             id="qr-img-b"
+             alt="Your UPI payment QR"
+             style="width:240px;height:240px;display:block"
+             onerror="document.getElementById('qr-img-b').style.display='none';document.getElementById('qr-fallback-b').style.display='block'">
+        <div id="qr-fallback-b" style="display:none;width:240px;padding:1rem;text-align:center;font-size:.8rem;color:#333">
+          <div style="font-size:2rem">📱</div>
+          Your UPI: <strong style="word-break:break-all">{{ loan.borrower_upi }}</strong>
+        </div>
+      </div>
+      <div style="font-size:.75rem;color:var(--green);font-weight:600">✓ Real UPI QR — lender scans this to pay you</div>
+      <div style="display:flex;gap:.75rem">
+        <a href="/qr/disburse/{{ loan.id }}" download="my-payment-qr.png" class="btn btn-outline btn-sm">
+          ⬇ Save &amp; Share QR
+        </a>
+        <button onclick="cp('{{ loan.borrower_upi }}','UPI ID copied!')" class="btn btn-ghost btn-sm">
+          Copy UPI ID
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);font-size:.85rem;color:var(--muted);line-height:1.6" class="fade-up d3">
+    <strong style="color:var(--text)">What happens next?</strong><br>
+    {{ loan.lender_name }} scans the QR above and pays via their UPI app.
+    After they enter the UTR confirmation code, your loan activates and you get an instant notification.
+    <div style="margin-top:.5rem;font-size:.75rem;color:var(--dim)">
+      <span class="pulse" style="display:inline-block;margin-right:.25rem">●</span>Checking every 10 seconds…
+    </div>
+  </div>
+
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+var UPI_URL = {{ upi_url | tojson }};
+
+function cp(text, msg) {
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(function(){ showToast(msg, 'success'); });
+  } else {
+    var el = document.createElement('textarea');
+    el.value = text; el.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(el); el.select();
+    document.execCommand('copy'); document.body.removeChild(el);
+    showToast(msg, 'success');
+  }
+}
+
+function checkUTR(input) {
+  var val = input.value.toUpperCase().replace(/\s/g, '');
+  input.value = val;
+  var s = document.getElementById('utrStatus');
+  if (!s || !val) { if(s) s.textContent=''; return; }
+  var ok12  = /^\d{12}$/.test(val);
+  var okUPI = /^[A-Z0-9]{12,22}$/.test(val);
+  s.innerHTML = (ok12 || okUPI)
+    ? '<span style="color:var(--green)">✓ Valid UTR format</span>'
+    : val.length >= 12
+      ? '<span style="color:var(--red)">✕ Must be 12 digits (IMPS) or 12–22 alphanumeric (UPI)</span>'
+      : '<span style="color:var(--dim)">' + val.length + ' of 12+ characters</span>';
+}
+
+function guardSubmit(e) {
+  var utr = document.getElementById('utrInput').value.toUpperCase().replace(/\s/g,'');
+  if (!/^\d{12}$/.test(utr) && !/^[A-Z0-9]{12,22}$/.test(utr)) {
+    showToast('Enter a valid UTR number first', 'error');
+    e.preventDefault(); return false;
+  }
+  var btn = document.getElementById('subBtn');
+  btn.disabled = true; btn.textContent = 'Confirming…';
+  return true;
+}
+
+{% if is_borrower %}
+setInterval(function() {
+  fetch('/api/loan-status/{{ loan.id }}')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.status === 'active') {
+        showToast('🎉 Money received! Loan is now active!', 'success');
+        setTimeout(function() { location.href = '/loan/{{ loan.id }}'; }, 1200);
+      }
+    }).catch(function() {});
+}, 10000);
+{% endif %}
+</script>
+{% endblock %}

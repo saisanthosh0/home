@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}ML Dashboard — LendBridge{% endblock %}
+{% block content %}
+<style>
+.ml-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem}
+.ml-stat{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:1.25rem;text-align:center}
+.ml-val{font-family:'Playfair Display',serif;font-size:2.2rem;color:var(--gold);line-height:1}
+.ml-lbl{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:.4rem}
+.feat-bar-wrap{margin-bottom:.75rem}
+.feat-name{font-size:.8rem;color:var(--text);margin-bottom:.3rem;display:flex;justify-content:space-between}
+.feat-track{height:8px;background:var(--surface2);border-radius:4px;overflow:hidden}
+.feat-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--gold),var(--green));transition:width .8s ease}
+.risk-pill{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .75rem;border-radius:20px;font-size:.78rem;font-weight:600}
+.model-card{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin-bottom:1rem}
+.model-title{font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:1rem}
+.metric-row{display:flex;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--surface2)}
+.metric-row:last-child{border-bottom:none}
+</style>
+
+<div style="max-width:860px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>ML Model Dashboard</h1>
+    <p>Live performance stats for the three machine learning models powering LendBridge risk assessment.</p>
+  </div>
+
+  <!-- Live platform stats -->
+  <div style="font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.875rem" class="fade-up">Platform Activity</div>
+  <div class="ml-grid fade-up">
+    <div class="ml-stat"><div class="ml-val">{{ total_loans }}</div><div class="ml-lbl">Total Loans</div></div>
+    <div class="ml-stat"><div class="ml-val">{{ active_loans }}</div><div class="ml-lbl">Active Loans</div></div>
+    <div class="ml-stat"><div class="ml-val">{{ completed }}</div><div class="ml-lbl">Completed</div></div>
+    <div class="ml-stat"><div class="ml-val" style="color:var(--red)">{{ penalties }}</div><div class="ml-lbl">Late Payment Events</div></div>
+    <div class="ml-stat"><div class="ml-val" style="color:var(--green)">{{ rewards }}</div><div class="ml-lbl">On-time Rewards</div></div>
+    <div class="ml-stat">
+      <div class="ml-val" style="font-size:1.4rem">{{ "✅" if ml_available else "❌" }}</div>
+      <div class="ml-lbl">ML Status</div>
+    </div>
+  </div>
+
+  <!-- Risk distribution -->
+  {% if risk_dist %}
+  <div class="card fade-up d1" style="margin-bottom:1.5rem">
+    <div class="model-title">Loan Risk Distribution (ML-Scored Loans)</div>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap">
+      {% for row in risk_dist %}
+      <div style="flex:1;min-width:100px;text-align:center;padding:1rem;background:var(--surface);border-radius:10px;border:1px solid var(--border)">
+        <div style="font-size:1.8rem;font-weight:700;
+          color:{% if row.ml_risk_label=='Low' %}var(--green){% elif row.ml_risk_label=='Medium' %}var(--amber){% elif row.ml_risk_label=='High' %}#f97316{% else %}var(--red){% endif %}">
+          {{ row.cnt }}
+        </div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:.25rem">{{ row.ml_risk_label }} Risk</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="grid-2 fade-up d1">
+
+    <!-- Model 1: Random Forest -->
+    <div class="model-card">
+      <div class="model-title">🌲 Model 1 — Random Forest Classifier</div>
+      <div style="font-size:.8rem;color:var(--muted);margin-bottom:1rem;line-height:1.6">
+        Predicts probability of loan default. Trained on {{ meta.n_training }} synthetic borrower records
+        with {{ "%.0f"|format(meta.default_rate*100) }}% historical default rate.
+      </div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Algorithm</span><span style="font-weight:600;font-size:.85rem">Random Forest (200 trees)</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">ROC-AUC Score</span><span style="font-weight:700;font-size:.95rem;color:var(--green)">{{ meta.rf_auc }}</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Training Records</span><span style="font-weight:600;font-size:.85rem">{{ meta.n_training }}</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Test Records</span><span style="font-weight:600;font-size:.85rem">{{ meta.n_test }}</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Class Weighting</span><span style="font-weight:600;font-size:.85rem">Balanced</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Output</span><span style="font-weight:600;font-size:.85rem">Default Probability 0–100%</span></div>
+    </div>
+
+    <!-- Model 2: Linear Regression -->
+    <div class="model-card">
+      <div class="model-title">📈 Model 2 — Linear Regression</div>
+      <div style="font-size:.8rem;color:var(--muted);margin-bottom:1rem;line-height:1.6">
+        Recommends the optimal interest rate for a loan based on borrower risk profile.
+        Achieves {{ meta.rate_mae }}% Mean Absolute Error.
+      </div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Algorithm</span><span style="font-weight:600;font-size:.85rem">Ordinary Least Squares</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">MAE (Rate Error)</span><span style="font-weight:700;font-size:.95rem;color:var(--green)">±{{ meta.rate_mae }}%</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Feature Scaling</span><span style="font-weight:600;font-size:.85rem">StandardScaler</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Rate Range</span><span style="font-weight:600;font-size:.85rem">8% – 30%</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Output</span><span style="font-weight:600;font-size:.85rem">Suggested Interest Rate %</span></div>
+    </div>
+
+    <!-- Model 3: Isolation Forest -->
+    <div class="model-card">
+      <div class="model-title">🔍 Model 3 — Isolation Forest</div>
+      <div style="font-size:.8rem;color:var(--muted);margin-bottom:1rem;line-height:1.6">
+        Unsupervised anomaly detection — flags borrower profiles that deviate significantly
+        from normal patterns (potential fraud or data manipulation).
+      </div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Algorithm</span><span style="font-weight:600;font-size:.85rem">Isolation Forest</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Estimators</span><span style="font-weight:600;font-size:.85rem">100 trees</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Contamination</span><span style="font-weight:600;font-size:.85rem">5% (expected anomaly rate)</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Anomaly Rate on Test</span><span style="font-weight:700;font-size:.95rem;color:var(--amber)">{{ "%.1f"|format(meta.anomaly_rate*100) }}%</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Training Set</span><span style="font-weight:600;font-size:.85rem">Normal profiles only</span></div>
+      <div class="metric-row"><span style="color:var(--muted);font-size:.8rem">Output</span><span style="font-weight:600;font-size:.85rem">Normal / Anomaly flag</span></div>
+    </div>
+
+    <!-- Feature Importance -->
+    <div class="model-card">
+      <div class="model-title">📊 Feature Importance (Random Forest)</div>
+      {% set max_imp = meta.feature_importance.values()|list|sort|last %}
+      {% for feat, imp in meta.feature_importance.items() %}
+      <div class="feat-bar-wrap">
+        <div class="feat-name">
+          <span>{{ feat.replace('_',' ')|title }}</span>
+          <span style="color:var(--gold);font-size:.75rem">{{ "%.1f"|format(imp*100) }}%</span>
+        </div>
+        <div class="feat-track">
+          <div class="feat-fill" style="width:{{ "%.1f"|format(imp/max_imp*100) }}%"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+
+  <!-- Feature list -->
+  <div class="card fade-up d2">
+    <div class="model-title">Input Features Used by All Models</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem">
+      {% for feat in ml_features %}
+      <div style="padding:.5rem .75rem;background:var(--surface2);border-radius:6px;font-size:.78rem;color:var(--text);font-family:'JetBrains Mono',monospace">
+        {{ feat }}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:1.5rem" class="fade-up d3">
+    <a href="/ml/predict-form" class="btn btn-primary">🔮 Try Live Prediction →</a>
+    <a href="/dashboard"       class="btn btn-ghost"   style="margin-left:.75rem">← Dashboard</a>
+  </div>
+</div>
+{% endblock %}

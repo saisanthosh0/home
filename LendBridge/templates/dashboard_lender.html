@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Lender Dashboard{% endblock %}
+{% block content %}
+<div class="page-header fade-up">
+  <h1>Good day, {{ user.name.split()[0] }} 👋</h1>
+  <p>Your lending portfolio</p>
+</div>
+
+{% if pending_disbursements %}
+<div class="alert alert-warning fade-up" style="flex-direction:column;align-items:flex-start;gap:.625rem;margin-bottom:1.5rem">
+  <div style="font-weight:600;font-size:.95rem">⏳ {{ pending_disbursements|length }} loan(s) waiting for your transfer</div>
+  {% for l in pending_disbursements %}
+  <div style="display:flex;align-items:center;justify-content:space-between;width:100%;background:rgba(0,0,0,.2);border-radius:8px;padding:.625rem .875rem">
+    <div style="font-size:.875rem">Transfer <strong style="color:var(--gold)">₹{{ "{:,.0f}".format(l.principal) }}</strong> to <strong>{{ l.borrower_name }}</strong></div>
+    <a href="/loan/{{ l.id }}/disburse" class="btn btn-primary btn-sm">Transfer Now →</a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if pending_reviews %}
+<div class="alert fade-up" style="border-color:var(--gold);background:rgba(201,168,76,.08);flex-direction:column;align-items:flex-start;gap:.625rem;margin-bottom:1.5rem">
+  <div style="font-weight:600;font-size:.95rem;color:var(--gold)">📋 {{ pending_reviews|length }} application(s) awaiting your review</div>
+  {% for l in pending_reviews %}
+  <div style="display:flex;align-items:center;justify-content:space-between;width:100%;background:rgba(0,0,0,.2);border-radius:8px;padding:.625rem .875rem">
+    <div style="font-size:.875rem">
+      <strong>{{ l.borrower_name }}</strong> — ₹{{ "{:,.0f}".format(l.principal) }} loan request
+      {% if l.ml_risk_label %}<span style="font-size:.72rem;margin-left:.5rem;padding:.15rem .5rem;border-radius:8px;background:rgba(201,168,76,.15);color:var(--gold)">🤖 {{ l.ml_risk_label }} Risk</span>{% endif %}
+    </div>
+    <a href="/loan/{{ l.id }}/review" class="btn btn-primary btn-sm">Review Docs →</a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid fade-up d1" style="margin-bottom:1.5rem">
+  <div class="stat-card">
+    <div class="stat-label">Proposals</div>
+    <div class="stat-value">{{ proposals|length }}</div>
+    <div class="stat-sub">{{ proposals|selectattr('status','eq','open')|list|length }} open</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Loans</div>
+    <div class="stat-value">{{ active_loans|selectattr('status','eq','active')|list|length }}</div>
+    <div class="stat-sub">{{ active_loans|length }} total disbursed</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Capital Deployed</div>
+    <div class="stat-value" style="font-size:1.4rem">₹{{ "{:,.0f}".format(total_lent) }}</div>
+    <div class="stat-sub">Across all loans</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total Repaid</div>
+    <div class="stat-value" style="font-size:1.4rem;color:var(--green)">₹{{ "{:,.0f}".format(total_earned) }}</div>
+    <div class="stat-sub">EMIs received</div>
+  </div>
+</div>
+
+<div class="grid-2 fade-up d2">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">My Proposals</span>
+      <a href="/proposal/new" class="btn btn-primary btn-sm">+ New</a>
+    </div>
+    {% if proposals %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Amount</th><th>Rate</th><th>Tenure</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for p in proposals %}
+        <tr>
+          <td class="mono">₹{{ "{:,.0f}".format(p.amount) }}</td>
+          <td>{{ p.interest_rate }}%</td>
+          <td>{{ p.tenure_months }}m</td>
+          <td><span class="pill pill-{{ p.status }}">{{ p.status }}</span></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">📋</div>
+      <h3>No proposals yet</h3>
+      <p>Post your first loan offer</p>
+      <a href="/proposal/new" class="btn btn-primary btn-sm" style="margin-top:.75rem">Create Proposal</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span class="card-title">Active Loans</span></div>
+    {% if active_loans %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Borrower</th><th>Principal</th><th>Balance</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for l in active_loans %}
+        <tr style="cursor:pointer" onclick="location.href='/loan/{{ l.id }}'">
+          <td>{{ l.borrower_name }}</td>
+          <td class="mono">₹{{ "{:,.0f}".format(l.principal) }}</td>
+          <td class="mono" style="color:{% if l.outstanding_balance==0 %}var(--green){% else %}var(--amber){% endif %}">
+            ₹{{ "{:,.0f}".format(l.outstanding_balance) }}
+          </td>
+          <td><span class="pill pill-{{ l.status }}">{{ l.status }}</span></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">💼</div>
+      <h3>No active loans</h3>
+      <p>Loans appear once borrowers accept your proposals</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card fade-up d3" style="margin-top:1.5rem">
+  <div class="card-header"><span class="card-title">Quick EMI Calculator</span></div>
+  <div class="grid-3">
+    <div class="form-group" style="margin-bottom:0">
+      <label>Principal (₹)</label>
+      <input type="number" id="cp" placeholder="100000" oninput="calcQ()">
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <label>Annual Rate (%)</label>
+      <input type="number" id="cr" placeholder="12" step=".1" oninput="calcQ()">
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <label>Tenure (Months)</label>
+      <input type="number" id="ct" placeholder="12" oninput="calcQ()">
+    </div>
+  </div>
+  <div id="qResult" style="display:none;margin-top:1rem;padding:1rem;background:var(--surface2);border-radius:8px">
+    <div class="grid-3" style="text-align:center">
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Monthly EMI</div><div style="font-family:'Playfair Display',serif;font-size:1.75rem;color:var(--gold)" id="qEmi">—</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Total Payment</div><div style="font-family:'Playfair Display',serif;font-size:1.75rem" id="qTotal">—</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Interest Earned</div><div style="font-family:'Playfair Display',serif;font-size:1.75rem;color:var(--green)" id="qInt">—</div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block js %}
+<script>
+let qt;
+function calcQ(){
+  clearTimeout(qt);qt=setTimeout(()=>{
+    const p=document.getElementById('cp').value,r=document.getElementById('cr').value,m=document.getElementById('ct').value;
+    if(p&&r&&m){
+      fetch(`/api/emi?p=${p}&r=${r}&m=${m}`).then(x=>x.json()).then(d=>{
+        if(d.emi){
+          const f=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2});
+          document.getElementById('qEmi').textContent=f(d.emi);
+          document.getElementById('qTotal').textContent=f(d.total);
+          document.getElementById('qInt').textContent=f(d.interest);
+          document.getElementById('qResult').style.display='block';
+        }
+      });
+    }
+  },400);
+}
+</script>
+{% endblock %}

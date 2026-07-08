@@ -1,0 +1,577 @@
+{% extends "base.html" %}
+{% block title %}{% if is_lender %}Review Application{% else %}Under Review{% endif %} — LendBridge{% endblock %}
+
+{% block content %}
+<style>
+.review-grid{display:grid;grid-template-columns:1fr 360px;gap:1.5rem;align-items:start}
+@media(max-width:920px){.review-grid{grid-template-columns:1fr}}
+.sec-title{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:.875rem}
+.doc-row{display:flex;align-items:center;gap:.875rem;padding:.75rem 1rem;background:var(--surface2);border:1px solid var(--border);border-radius:10px;margin-bottom:.5rem;transition:border-color .15s}
+.doc-row:hover{border-color:var(--gold)}
+.doc-ico{width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+.doc-ico.ok{background:rgba(62,207,142,.1)}
+.doc-ico.no{background:rgba(239,68,68,.07)}
+.doc-info{flex:1;min-width:0}
+.doc-name{font-weight:600;font-size:.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc-sub{font-size:.72rem;color:var(--muted);margin-top:.15rem;line-height:1.4}
+.badge-ok{background:rgba(62,207,142,.12);color:var(--green);font-size:.68rem;font-weight:700;padding:.2rem .6rem;border-radius:10px;white-space:nowrap;flex-shrink:0}
+.badge-no{background:rgba(239,68,68,.07);color:#f87171;font-size:.68rem;font-weight:700;padding:.2rem .6rem;border-radius:10px;white-space:nowrap;flex-shrink:0}
+.chk-row{display:flex;align-items:center;gap:.75rem;padding:.45rem 0;border-bottom:1px solid var(--surface);font-size:.82rem}
+.chk-row:last-child{border-bottom:none}
+.chk-dot{width:22px;height:22px;border-radius:50%;border:2px solid;display:flex;align-items:center;justify-content:center;font-size:.65rem;flex-shrink:0}
+.chk-dot.y{border-color:var(--green);background:rgba(62,207,142,.1);color:var(--green)}
+.chk-dot.n{border-color:var(--border);color:var(--dim)}
+.stat-pills{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+.pill{padding:.35rem .8rem;border-radius:20px;font-size:.77rem;font-weight:600;background:var(--surface2);border:1px solid var(--border)}
+
+/* Video call */
+#vcBox{background:var(--surface2);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.vc-head{padding:.875rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.vc-title{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gold)}
+#vcStatus{font-size:.72rem;color:var(--muted)}
+.vc-body{padding:1.25rem}
+.vid-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:1rem}
+.vid-wrap{position:relative;border-radius:10px;overflow:hidden;background:#080a0f;aspect-ratio:4/3}
+.vid-wrap video{width:100%;height:100%;object-fit:cover;display:block}
+.vid-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--dim)}
+.vid-lbl{position:absolute;bottom:6px;left:8px;font-size:.63rem;font-weight:600;color:#fff;background:rgba(0,0,0,.6);padding:.15rem .45rem;border-radius:4px}
+.vc-controls{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-bottom:.875rem}
+.vc-hint{font-size:.78rem;color:var(--muted);line-height:1.75;background:rgba(74,158,255,.06);border:1px solid rgba(74,158,255,.15);border-radius:8px;padding:.75rem}
+.verdict{padding:1.25rem;border-top:1px solid var(--border)}
+
+/* Doc modal */
+#dModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:1000;align-items:center;justify-content:center;padding:1rem}
+#dBox{background:var(--surface);border-radius:14px;width:100%;max-width:740px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden}
+#dHead{padding:.875rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+#dBody{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;background:#0a0c12;padding:1rem}
+</style>
+
+<!-- Doc preview modal -->
+<div id="dModal" onclick="if(event.target===this)closeDoc()">
+  <div id="dBox">
+    <div id="dHead">
+      <span id="dTitle" style="font-weight:600"></span>
+      <button onclick="closeDoc()" class="btn btn-ghost btn-sm">✕</button>
+    </div>
+    <div id="dBody"><div id="dContent"></div></div>
+  </div>
+</div>
+
+<div style="max-width:1080px;margin:0 auto">
+
+  <!-- Header -->
+  <div class="page-header fade-up" style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+    <div>
+      {% if is_lender %}
+      <h1>Review Loan Application</h1>
+      <p>Verify <strong>{{ loan.borrower_name }}</strong>'s documents, run Video KYC, then approve or reject.</p>
+      {% else %}
+      <h1>Awaiting Lender Review</h1>
+      <p><strong>{{ loan.lender_name }}</strong> is reviewing your documents. Join Video KYC when they start the call.</p>
+      {% endif %}
+    </div>
+    <div style="text-align:right;flex-shrink:0">
+      <div style="font-size:.7rem;color:var(--muted)">Loan Amount</div>
+      <div style="font-family:'Playfair Display',serif;font-size:1.9rem;color:var(--gold)">&#8377;{{ "{:,.0f}".format(loan.principal) }}</div>
+      <div style="font-size:.75rem;color:var(--muted)">{{ loan.interest_rate }}% p.a. &middot; {{ loan.tenure_months }} months</div>
+    </div>
+  </div>
+
+  <!-- Borrower waiting banner -->
+  {% if is_borrower %}
+  <div class="card fade-up" style="border-color:var(--gold);text-align:center;padding:1.5rem;margin-bottom:1.5rem">
+    <div style="font-size:2.2rem;margin-bottom:.5rem">⏳</div>
+    <div style="font-weight:600;font-size:1.05rem">Lender is reviewing your documents</div>
+    <div style="font-size:.85rem;color:var(--muted);margin-top:.5rem;max-width:440px;margin-left:auto;margin-right:auto">
+      When they start the Video KYC call below, your camera will activate automatically.
+      Keep all your documents ready to show on camera.
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="review-grid">
+    <!-- LEFT: Documents -->
+    <div>
+
+      <!-- Borrower profile card -->
+      <div class="card fade-up d1" style="margin-bottom:1.25rem">
+        <div class="sec-title">Borrower Profile</div>
+        <div class="stat-pills">
+          <div class="pill" style="border-color:{%- if loan.borrower_score and loan.borrower_score >= 750 %}var(--green){% elif loan.borrower_score and loan.borrower_score >= 650 %}var(--amber){% else %}var(--red){% endif %}">
+            &#128202; CIBIL: {{ loan.borrower_score or 'N/A' }}
+          </div>
+          <div class="pill">&#128176; &#8377;{{ "{:,.0f}".format(loan.borrower_income or 0) }}/mo</div>
+          {% if loan.borrower_employer %}<div class="pill">&#127970; {{ loan.borrower_employer }}</div>{% endif %}
+          {% if loan.dti_ratio %}<div class="pill" style="border-color:{%- if loan.dti_ratio < 30 %}var(--green){% elif loan.dti_ratio < 50 %}var(--amber){% else %}var(--red){% endif %}">DTI {{ "{:.1f}".format(loan.dti_ratio) }}%</div>{% endif %}
+          {% if ml_score and ml_score.risk_label %}<div class="pill" style="border-color:{{ ml_score.risk_color }}">&#129302; {{ ml_score.risk_label }} Risk</div>{% endif %}
+        </div>
+
+        <!-- Verification checklist -->
+        <div style="background:var(--surface2);border-radius:10px;padding:.875rem 1rem">
+          <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.5rem">Verification Checklist</div>
+          {% for label, done, desc in [
+            ('KYC Document',   loan.borrower_kyc,         'Aadhaar / PAN verified'),
+            ('Bank Statement', loan.bank_stmt_verified,   'Income & balance verified'),
+            ('Salary Slip',    loan.employment_verified,  'Employment verified'),
+            ('AI Video KYC',   loan.video_kyc_verified,   'Face + document AI verified'),
+          ] %}
+          <div class="chk-row">
+            <div class="chk-dot {{ 'y' if done else 'n' }}">{{ '&#10003;' if done else '&#9675;' }}</div>
+            <div style="flex:1">
+              <div style="font-weight:{{ '600' if done else '400' }}">{{ label }}</div>
+              <div style="font-size:.7rem;color:var(--muted)">{{ desc }}</div>
+            </div>
+            <div style="font-size:.72rem;font-weight:700;color:{{ 'var(--green)' if done else '#f87171' }}">{{ 'Verified' if done else 'Missing' }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- KYC docs -->
+      <div class="card fade-up d1" style="margin-bottom:1.25rem">
+        <div class="sec-title">Identity Documents</div>
+        {% if kyc_docs %}
+          {% for doc in kyc_docs %}
+          <div class="doc-row">
+            <div class="doc-ico ok">&#129467;</div>
+            <div class="doc-info">
+              <div class="doc-name">{{ doc.doc_type }}</div>
+              <div class="doc-sub">{{ doc.ai_verdict[:80] }}{% if doc.ai_verdict|length > 80 %}&hellip;{% endif %}</div>
+              <div class="doc-sub" style="color:var(--dim)">{{ doc.uploaded_at[:10] }}</div>
+            </div>
+            <span class="badge-ok">&#10003; Verified</span>
+            <button class="btn btn-ghost btn-sm" style="margin-left:.5rem"
+                    data-url="/uploads/{{ doc.filename }}"
+                    data-title="{{ doc.doc_type }}"
+                    data-ext="{{ doc.filename.split('.')[-1] }}"
+                    onclick="viewDoc(this)">&#128065; View</button>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="doc-row"><div class="doc-ico no">&#9888;</div><div class="doc-info"><div class="doc-name">No KYC documents uploaded</div></div><span class="badge-no">Missing</span></div>
+        {% endif %}
+      </div>
+
+      <!-- Bank Statement -->
+      <div class="card fade-up d2" style="margin-bottom:1.25rem">
+        <div class="sec-title">Bank Statement</div>
+        {% if bank_doc %}
+          {% set bd = bank_doc.extracted_data | from_json %}
+          <div class="doc-row">
+            <div class="doc-ico ok">&#127970;</div>
+            <div class="doc-info">
+              <div class="doc-name">Bank Statement</div>
+              <div class="doc-sub">{{ bank_doc.ai_verdict[:90] }}{% if bank_doc.ai_verdict|length > 90 %}&hellip;{% endif %}</div>
+              {% if bd %}<div class="doc-sub">Income: <strong style="color:var(--gold)">&#8377;{{ "{:,.0f}".format(bd.monthly_income or 0) }}/mo</strong> &middot; Avg Balance: &#8377;{{ "{:,.0f}".format(bd.avg_balance or 0) }}</div>{% endif %}
+            </div>
+            <span class="badge-ok">&#10003; Verified</span>
+            <button class="btn btn-ghost btn-sm" style="margin-left:.5rem"
+                    data-url="/uploads/{{ bank_doc.filename }}"
+                    data-title="Bank Statement"
+                    data-ext="{{ bank_doc.filename.split('.')[-1] }}"
+                    onclick="viewDoc(this)">&#128065; View</button>
+          </div>
+        {% else %}
+          <div class="doc-row"><div class="doc-ico no">&#9888;</div><div class="doc-info"><div class="doc-name">No bank statement uploaded</div></div><span class="badge-no">Missing</span></div>
+        {% endif %}
+      </div>
+
+      <!-- Salary Slip -->
+      <div class="card fade-up d2" style="margin-bottom:1.25rem">
+        <div class="sec-title">Employment / Salary Slip</div>
+        {% if emp_doc %}
+          {% set ed = emp_doc.extracted_data | from_json %}
+          <div class="doc-row">
+            <div class="doc-ico ok">&#128188;</div>
+            <div class="doc-info">
+              <div class="doc-name">Salary Slip</div>
+              <div class="doc-sub">{{ emp_doc.ai_verdict[:90] }}{% if emp_doc.ai_verdict|length > 90 %}&hellip;{% endif %}</div>
+              {% if ed %}<div class="doc-sub">Salary: <strong style="color:var(--gold)">&#8377;{{ "{:,.0f}".format(ed.gross_salary or 0) }}/mo</strong>{% if ed.employer %} &middot; {{ ed.employer }}{% endif %}</div>{% endif %}
+            </div>
+            <span class="badge-ok">&#10003; Verified</span>
+            <button class="btn btn-ghost btn-sm" style="margin-left:.5rem"
+                    data-url="/uploads/{{ emp_doc.filename }}"
+                    data-title="Salary Slip"
+                    data-ext="{{ emp_doc.filename.split('.')[-1] }}"
+                    onclick="viewDoc(this)">&#128065; View</button>
+          </div>
+        {% else %}
+          <div class="doc-row"><div class="doc-ico no">&#9888;</div><div class="doc-info"><div class="doc-name">No salary slip uploaded</div></div><span class="badge-no">Missing</span></div>
+        {% endif %}
+      </div>
+
+      <!-- AI Video KYC frame -->
+      {% if vkyc_doc %}
+        {% set vd = vkyc_doc.extracted_data | from_json %}
+        <div class="card fade-up d3" style="margin-bottom:1.25rem">
+          <div class="sec-title">AI Video KYC Snapshot</div>
+          <div class="doc-row">
+            <div class="doc-ico ok">&#127909;</div>
+            <div class="doc-info">
+              <div class="doc-name">Captured Frame</div>
+              <div class="doc-sub">{{ vkyc_doc.ai_verdict }}</div>
+              {% if vd and vd.name_on_doc %}<div class="doc-sub">Name on doc: <strong>{{ vd.name_on_doc }}</strong></div>{% endif %}
+            </div>
+            <span class="badge-ok">&#10003; AI OK</span>
+            <button class="btn btn-ghost btn-sm" style="margin-left:.5rem"
+                    data-url="/uploads/{{ vkyc_doc.filename }}"
+                    data-title="Video KYC Frame"
+                    data-ext="jpg"
+                    onclick="viewDoc(this)">&#128065; View</button>
+          </div>
+        </div>
+      {% endif %}
+
+    </div>
+
+    <!-- RIGHT: ML score + Video KYC -->
+    <div>
+
+      <!-- ML Risk -->
+      {% if ml_score and ml_score.risk_label %}
+      <div class="card fade-up d1" style="margin-bottom:1.25rem;text-align:center;padding:1.25rem;border-color:{{ ml_score.risk_color }}30">
+        <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:.75rem">&#129302; ML Risk Assessment</div>
+        <div style="font-size:2.8rem;font-weight:800;color:{{ ml_score.risk_color }};line-height:1">{{ ml_score.default_prob }}%</div>
+        <div style="font-size:.72rem;color:var(--muted);margin:.2rem 0 .75rem">Default Probability</div>
+        <div style="display:inline-block;padding:.35rem 1rem;border-radius:20px;font-weight:700;font-size:.85rem;background:{{ ml_score.risk_color }}18;color:{{ ml_score.risk_color }}">
+          {{ ml_score.risk_label }} Risk
+        </div>
+        {% if ml_score.suggested_rate %}
+        <div style="margin-top:.75rem;font-size:.78rem;color:var(--muted)">
+          Suggested rate: <strong style="color:var(--gold)">{{ ml_score.suggested_rate }}%</strong>
+          (offered: {{ loan.interest_rate }}%)
+        </div>
+        {% endif %}
+        {% if ml_score.is_anomaly %}
+        <div style="margin-top:.75rem;padding:.5rem .75rem;background:rgba(239,68,68,.08);border-radius:8px;font-size:.75rem;color:#f87171">
+          &#9888; Isolation Forest: Unusual profile — verify carefully
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <!-- Repeat Borrower: Credit Limit Scorecard -->
+      <div id="clCard" style="display:none;margin-bottom:1.25rem" class="fade-up d2">
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:1.25rem">
+          <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gold);margin-bottom:.875rem">
+            &#127752; Repayment Scorecard
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.875rem">
+            <div>
+              <div id="cl-score-num" style="font-weight:800;font-size:2rem;line-height:1">—</div>
+              <div id="cl-score-label" style="font-size:.72rem;color:var(--muted)">/100 repayment score</div>
+            </div>
+            <div style="text-align:right">
+              <div id="cl-mult" style="font-weight:700;font-size:1.25rem">—</div>
+              <div style="font-size:.7rem;color:var(--muted)">limit multiplier</div>
+            </div>
+          </div>
+          <div style="height:6px;background:var(--surface);border-radius:3px;overflow:hidden;margin-bottom:.75rem">
+            <div id="cl-bar" style="height:100%;width:0%;border-radius:3px;transition:width .6s;background:#f59e0b"></div>
+          </div>
+          <div style="font-size:.78rem;color:var(--muted);display:flex;gap:1rem;flex-wrap:wrap">
+            <span>&#9989; <span id="cl-ontime">0</span> on-time</span>
+            <span>&#8987; <span id="cl-late">0</span> late</span>
+            <span>Approved: &#8377;<span id="cl-limit">0</span></span>
+          </div>
+          <a id="cl-histlink" href="#" style="display:block;margin-top:.75rem;font-size:.75rem;color:var(--gold)">
+            View full repayment history &#8594;
+          </a>
+        </div>
+      </div>
+
+      <!-- Video KYC panel -->
+      <div id="vcBox" class="fade-up d2">
+        <div class="vc-head">
+          <div class="vc-title">&#128249; Live Video KYC</div>
+          <div id="vcStatus">{{ 'Ready' if is_lender else 'Waiting for lender' }}</div>
+        </div>
+        <div class="vc-body">
+
+          <div class="vid-grid">
+            <div class="vid-wrap">
+              <div class="vid-ph" id="localPh">&#128247;</div>
+              <video id="localVid" autoplay muted playsinline style="display:none"></video>
+              <div class="vid-lbl">You ({{ 'Lender' if is_lender else 'Borrower' }})</div>
+            </div>
+            <div class="vid-wrap">
+              <div class="vid-ph" id="remotePh">&#128100;</div>
+              <video id="remoteVid" autoplay playsinline style="display:none"></video>
+              <div class="vid-lbl">{{ 'Borrower' if is_lender else 'Lender' }}</div>
+            </div>
+          </div>
+
+          <div id="preMsg" style="text-align:center;padding:.75rem;font-size:.82rem;color:var(--muted);background:var(--surface);border-radius:8px;margin-bottom:.875rem">
+            {% if is_lender %}
+              After reviewing all documents above, start the Video KYC call. The borrower will join automatically.
+            {% else %}
+              The lender will start the call. Your camera will activate when they connect.
+            {% endif %}
+          </div>
+
+          <div class="vc-controls">
+            {% if is_lender %}
+            <button class="btn btn-primary" id="btnStart" onclick="startCall()">&#128249; Start Video KYC</button>
+            {% endif %}
+            <button class="btn btn-outline" id="btnMute" onclick="toggleMute()" style="display:none">&#128263; Mute</button>
+            <button class="btn btn-outline" id="btnCam"  onclick="toggleCam()"  style="display:none">&#128247; Cam Off</button>
+            <button class="btn" id="btnEnd" onclick="endCall()"
+                    style="display:none;background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.3)">
+              &#128245; End Call
+            </button>
+          </div>
+
+          <div id="docChecklist" style="display:none" class="vc-hint">
+            <strong style="color:var(--text)">Borrower: show these during the call</strong><br>
+            1. Aadhaar Card — front side clearly visible<br>
+            2. PAN Card<br>
+            3. Bank Statement — first page with name &amp; account<br>
+            4. Salary Slip / Employment proof<br>
+            Lender will confirm when satisfied.
+          </div>
+        </div>
+
+        {% if is_lender %}
+        <div class="verdict">
+          <div class="sec-title">Final Decision</div>
+          <div style="font-size:.8rem;color:var(--muted);margin-bottom:1rem;line-height:1.6">
+            Review all documents and complete Video KYC before deciding.
+          </div>
+          <div style="display:flex;gap:.75rem">
+            <button class="btn btn-primary" style="flex:1;justify-content:center" onclick="approveLoan()">
+              &#10003; Approve Loan
+            </button>
+            <button class="btn" onclick="showReject()"
+                    style="flex:1;justify-content:center;background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.25)">
+              &#10007; Reject
+            </button>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Reject modal -->
+<div id="rModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:999;align-items:center;justify-content:center">
+  <div style="background:var(--surface);border-radius:14px;padding:2rem;width:100%;max-width:420px;margin:1rem">
+    <div style="font-weight:700;font-size:1.05rem;margin-bottom:.875rem">Reject Application</div>
+    <div style="font-size:.85rem;color:var(--muted);margin-bottom:1rem">Reason will be shown to the borrower.</div>
+    <textarea id="rReason" rows="3"
+              placeholder="e.g. Income insufficient, document mismatch, unclear photo..."
+              style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.75rem;font-size:.85rem;resize:vertical;box-sizing:border-box;outline:none"></textarea>
+    <div style="display:flex;gap:.75rem;margin-top:1rem">
+      <button class="btn btn-ghost" style="flex:1" onclick="document.getElementById('rModal').style.display='none'">Cancel</button>
+      <button class="btn" style="flex:1;background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.3)"
+              onclick="doReject()">Confirm Reject</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+var LID       = '{{ loan.id }}';
+var IS_LENDER = {{ 'true' if is_lender else 'false' }};
+var pc = null, localStream = null, pollTimer = null;
+var muted = false, camOff = false;
+
+/* ── Document viewer ─────────────────────────────────────────────────────── */
+function viewDoc(btn) {
+  var url   = btn.getAttribute('data-url');
+  var title = btn.getAttribute('data-title');
+  var ext   = (btn.getAttribute('data-ext') || '').toLowerCase();
+  document.getElementById('dTitle').textContent = title;
+  var body = document.getElementById('dContent');
+  if (ext === 'pdf') {
+    body.innerHTML = '<iframe src="' + url + '" width="680" height="480" style="border:none;border-radius:8px;background:#fff"></iframe>';
+  } else if (['jpg','jpeg','png','gif','webp'].indexOf(ext) >= 0) {
+    body.innerHTML = '<img src="' + url + '" style="max-width:100%;max-height:72vh;border-radius:8px;display:block">';
+  } else {
+    body.innerHTML = '<a href="' + url + '" target="_blank" class="btn btn-primary">&#11015; Download File</a>';
+  }
+  document.getElementById('dModal').style.display = 'flex';
+}
+function closeDoc() { document.getElementById('dModal').style.display = 'none'; }
+
+/* ── WebRTC ──────────────────────────────────────────────────────────────── */
+var ICE = { iceServers: [
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'}
+]};
+
+function setSt(t) { document.getElementById('vcStatus').textContent = t; }
+
+function sendSig(type, payload) {
+  fetch('/api/webrtc/signal/' + LID, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({type:type, payload:payload})
+  });
+}
+
+function startPoll() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(function() {
+    fetch('/api/webrtc/poll/' + LID)
+      .then(function(r){return r.json();})
+      .then(function(d){
+        d.signals.forEach(function(s){
+          if      (s.type==='offer')       handleOffer(s.payload);
+          else if (s.type==='answer')      handleAnswer(s.payload);
+          else if (s.type==='ice')         handleIce(s.payload);
+          else if (s.type==='call_started' && !IS_LENDER) joinCall();
+          else if (s.type==='call_ended')  cleanupCall('Call ended');
+        });
+      }).catch(function(){});
+  }, 1500);
+}
+
+function stopPoll() { if (pollTimer){ clearInterval(pollTimer); pollTimer=null; } }
+
+async function getCam() {
+  localStream = await navigator.mediaDevices.getUserMedia({
+    video:{width:{ideal:640},height:{ideal:480},facingMode:'user'}, audio:true
+  });
+  var v = document.getElementById('localVid');
+  v.srcObject = localStream; v.style.display='block';
+  document.getElementById('localPh').style.display='none';
+}
+
+function makePeer() {
+  pc = new RTCPeerConnection(ICE);
+  localStream.getTracks().forEach(function(t){ pc.addTrack(t, localStream); });
+  pc.onicecandidate = function(e){ if(e.candidate) sendSig('ice', e.candidate.toJSON()); };
+  pc.ontrack = function(e){
+    var rv = document.getElementById('remoteVid');
+    rv.srcObject = e.streams[0]; rv.style.display='block';
+    document.getElementById('remotePh').style.display='none';
+    setSt('&#129001; Connected');
+  };
+  pc.onconnectionstatechange = function(){
+    if (pc.connectionState==='failed'||pc.connectionState==='disconnected') cleanupCall('Connection lost');
+  };
+}
+
+async function startCall() {
+  document.getElementById('btnStart').style.display='none';
+  setSt('Opening camera…');
+  try {
+    await getCam(); makePeer();
+    var offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    sendSig('offer',  {sdp:offer.sdp, type:offer.type});
+    sendSig('call_started', {});
+    setSt('Waiting for borrower…');
+    showCallButtons(); startPoll();
+    document.getElementById('preMsg').style.display='none';
+  } catch(e) {
+    setSt('Camera error: '+e.message);
+    document.getElementById('btnStart').style.display='flex';
+  }
+}
+
+async function joinCall() {
+  if (pc) return;
+  setSt('Lender started — joining…');
+  document.getElementById('preMsg').style.display='none';
+  document.getElementById('docChecklist').style.display='block';
+  try { await getCam(); makePeer(); showCallButtons(); }
+  catch(e){ setSt('Camera error: '+e.message); }
+}
+
+async function handleOffer(o) {
+  if (!pc) await joinCall();
+  if (!pc) return;
+  await pc.setRemoteDescription(new RTCSessionDescription(o));
+  var ans = await pc.createAnswer();
+  await pc.setLocalDescription(ans);
+  sendSig('answer', {sdp:ans.sdp, type:ans.type});
+  setSt('Connecting…');
+}
+async function handleAnswer(a) { if(pc) await pc.setRemoteDescription(new RTCSessionDescription(a)); }
+async function handleIce(i)    { if(pc){ try{ await pc.addIceCandidate(new RTCIceCandidate(i)); }catch(e){} } }
+
+function showCallButtons() {
+  ['btnMute','btnCam','btnEnd'].forEach(function(id){ document.getElementById(id).style.display='flex'; });
+}
+function toggleMute() {
+  muted = !muted;
+  localStream.getAudioTracks().forEach(function(t){t.enabled=!muted;});
+  document.getElementById('btnMute').textContent = muted ? '&#128264; Unmute' : '&#128263; Mute';
+}
+function toggleCam() {
+  camOff = !camOff;
+  localStream.getVideoTracks().forEach(function(t){t.enabled=!camOff;});
+  document.getElementById('btnCam').textContent = camOff ? '&#128247; Cam On' : '&#128247; Cam Off';
+}
+function endCall() { sendSig('call_ended',{}); cleanupCall('You ended the call'); }
+function cleanupCall(msg) {
+  stopPoll();
+  if (localStream){ localStream.getTracks().forEach(function(t){t.stop();}); localStream=null; }
+  if (pc){ pc.close(); pc=null; }
+  ['localVid','remoteVid'].forEach(function(id){
+    var el=document.getElementById(id); el.srcObject=null; el.style.display='none';
+  });
+  ['localPh','remotePh'].forEach(function(id){ document.getElementById(id).style.display='flex'; });
+  ['btnMute','btnCam','btnEnd'].forEach(function(id){ document.getElementById(id).style.display='none'; });
+  if (IS_LENDER) document.getElementById('btnStart').style.display='flex';
+  document.getElementById('docChecklist').style.display='none';
+  setSt(msg);
+}
+
+/* ── Approve / Reject ────────────────────────────────────────────────────── */
+function approveLoan() {
+  if (!confirm('Approve this loan and proceed to disbursement?')) return;
+  fetch('/loan/'+LID+'/approve',{method:'POST'})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.success){ showToast('&#10003; Approved! Redirecting…','success'); setTimeout(function(){location.href=d.redirect;},1200); }
+      else showToast(d.error||'Error','error');
+    });
+}
+function showReject() { document.getElementById('rModal').style.display='flex'; }
+function doReject() {
+  var reason = document.getElementById('rReason').value.trim();
+  if (!reason){ showToast('Enter a reason','error'); return; }
+  fetch('/loan/'+LID+'/reject',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:reason})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.success){ showToast('Application rejected','info'); setTimeout(function(){location.href=d.redirect;},1200); }
+      else showToast(d.error||'Error','error');
+    });
+}
+
+/* ── Init ────────────────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded',function(){
+  if (!IS_LENDER) startPoll();  // borrower always polls for call_started
+  if (!IS_LENDER) setTimeout(function(){ if(!pc) location.reload(); }, 30000);
+
+  // Load credit limit scorecard (for repeat borrowers)
+  var LENDER_ID   = '{{ loan.lender_id }}';
+  var BORROWER_ID = '{{ loan.borrower_id }}';
+  fetch('/api/credit-limit/' + LENDER_ID + '?borrower_id=' + BORROWER_ID)
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (d.total_payments > 0) {
+        document.getElementById('clCard').style.display = 'block';
+        var sc = d.repayment_score || 50;
+        var scColor = d.score_color || '#f59e0b';
+        document.getElementById('cl-score-num').textContent = sc;
+        document.getElementById('cl-score-num').style.color = scColor;
+        document.getElementById('cl-score-label').textContent = '/100 — ' + (d.score_label||'');
+        document.getElementById('cl-mult').textContent = (d.multiplier||1).toFixed(2) + '×';
+        document.getElementById('cl-mult').style.color = d.multiplier >= 1.1 ? '#3ecf8e' : d.multiplier >= 0.9 ? '#f59e0b' : '#ef4444';
+        document.getElementById('cl-bar').style.width = Math.min(sc, 100) + '%';
+        document.getElementById('cl-bar').style.background = scColor;
+        document.getElementById('cl-ontime').textContent  = d.on_time  || 0;
+        document.getElementById('cl-late').textContent    = (d.late||0) + (d.very_late||0);
+        document.getElementById('cl-limit').textContent   = (d.approved_limit||0).toLocaleString('en-IN');
+        document.getElementById('cl-histlink').href = '/loan/{{ loan.id }}/repayment-history';
+      }
+    })
+    .catch(function(){});
+});
+</script>
+{% endblock %}

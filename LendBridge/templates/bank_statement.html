@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Bank Statement — LendBridge{% endblock %}
+{% block content %}
+<style>
+.upload-zone{border:2px dashed var(--border);border-radius:14px;padding:2.5rem;text-align:center;cursor:pointer;transition:all .2s;background:var(--surface2)}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--gold);background:rgba(201,168,76,.06)}
+.stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-top:1rem}
+.stat-box{background:var(--surface2);border-radius:10px;padding:1rem;text-align:center;border:1px solid var(--border)}
+.stat-val{font-family:'Playfair Display',serif;font-size:1.4rem;color:var(--gold);line-height:1.1;margin-bottom:.25rem}
+.stat-lbl{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+</style>
+
+<div style="max-width:620px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>Bank Statement Verification</h1>
+    <p>Upload 3–6 months of bank statements. AI extracts your income and balance to assess lending eligibility.</p>
+  </div>
+
+  {% if user.bank_stmt_verified %}
+  <div class="card fade-up" style="border-color:var(--green);margin-bottom:1.5rem">
+    <div style="display:flex;align-items:center;gap:.875rem;margin-bottom:1rem">
+      <div style="font-size:2rem">✅</div>
+      <div>
+        <div style="font-weight:600;color:var(--green)">Bank Statement Verified</div>
+        <div style="font-size:.82rem;color:var(--muted);margin-top:.2rem">
+          Detected income: <strong style="color:var(--gold)">{{ fmt(user.monthly_income) }}/mo</strong>
+        </div>
+      </div>
+    </div>
+    {% if doc %}
+    <div class="stat-grid">
+      <div class="stat-box"><div class="stat-val">{{ fmt(user.monthly_income) }}</div><div class="stat-lbl">Monthly Income</div></div>
+      <div class="stat-box"><div class="stat-val">Approved</div><div class="stat-lbl">Status</div></div>
+      <div class="stat-box"><div class="stat-val">{{ doc.uploaded_at[:10] }}</div><div class="stat-lbl">Verified On</div></div>
+    </div>
+    <div style="font-size:.78rem;color:var(--muted);margin-top:.75rem;padding:.6rem .875rem;background:var(--surface2);border-radius:8px">
+      <strong>AI Summary:</strong> {{ doc.ai_verdict }}
+    </div>
+    {% endif %}
+    <div style="margin-top:1rem;font-size:.8rem;color:var(--dim)">You can re-upload to update your income if it has changed.</div>
+  </div>
+  {% endif %}
+
+  <div class="card fade-up d1">
+    <div style="font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:1rem">Upload Bank Statement</div>
+
+    <div style="background:rgba(74,158,255,.06);border:1px solid rgba(74,158,255,.15);border-radius:8px;padding:.875rem;font-size:.8rem;color:var(--muted);line-height:1.75;margin-bottom:1.25rem">
+      <strong style="color:var(--text)">What to upload:</strong><br>
+      • Last 3–6 months statement in PDF, JPG, or PNG<br>
+      • Download from net banking or your bank's mobile app<br>
+      • Must show account holder name, transactions, and balance<br>
+      • Remove password protection before uploading
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" id="stmtForm">
+      <div class="upload-zone" id="dropZone"
+           onclick="document.getElementById('stmtFile').click()"
+           ondragover="event.preventDefault();this.classList.add('drag')"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleDrop(event)">
+        <input type="file" id="stmtFile" name="statement" accept=".pdf,.jpg,.jpeg,.png"
+               style="display:none" onchange="showFile(this)">
+        <div id="uploadPrompt">
+          <div style="font-size:2.5rem;margin-bottom:.75rem">🏦</div>
+          <div style="font-weight:600;color:var(--text)">Click or drag your bank statement</div>
+          <div style="font-size:.78rem;color:var(--muted);margin-top:.4rem">PDF, JPG, PNG — max 10 MB</div>
+        </div>
+        <div id="filePreview" style="display:none;text-align:center">
+          <div style="font-size:2rem;margin-bottom:.5rem">📄</div>
+          <div id="fName" style="font-weight:600;color:var(--gold)"></div>
+          <div id="fSize" style="font-size:.75rem;color:var(--muted);margin-top:.25rem"></div>
+        </div>
+      </div>
+
+      <button type="submit" id="subBtn" class="btn btn-primary"
+              style="width:100%;justify-content:center;padding:.875rem;margin-top:1.25rem" disabled>
+        🔍 Analyse Statement
+      </button>
+    </form>
+  </div>
+
+  <div style="padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:1rem" class="fade-up d2">
+    <strong style="color:var(--text)">What the AI looks for</strong><br>
+    Monthly salary credits, average closing balance, and income stability across months.
+    Used only for lending eligibility — never shared with third parties.
+  </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+function showFile(inp) {
+  var f = inp.files[0]; if (!f) return;
+  document.getElementById('uploadPrompt').style.display = 'none';
+  document.getElementById('filePreview').style.display  = 'block';
+  document.getElementById('fName').textContent = f.name;
+  document.getElementById('fSize').textContent = (f.size/1048576).toFixed(2) + ' MB';
+  document.getElementById('subBtn').disabled   = false;
+}
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropZone').classList.remove('drag');
+  var f = e.dataTransfer.files[0];
+  if (f) { var dt=new DataTransfer(); dt.items.add(f); var i=document.getElementById('stmtFile'); i.files=dt.files; showFile(i); }
+}
+document.getElementById('stmtForm').addEventListener('submit', function() {
+  var b = document.getElementById('subBtn');
+  b.disabled = true;
+  b.textContent = '⏳ Analysing — takes 10–15 seconds…';
+});
+</script>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Employment Verification — LendBridge{% endblock %}
+{% block content %}
+<style>
+.upload-zone{border:2px dashed var(--border);border-radius:14px;padding:2.5rem;text-align:center;cursor:pointer;transition:all .2s;background:var(--surface2)}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--gold);background:rgba(201,168,76,.06)}
+.info-row{display:flex;align-items:center;justify-content:space-between;padding:.75rem 1rem;background:var(--surface2);border-radius:8px;margin-bottom:.6rem}
+.info-lbl{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.info-val{font-weight:600;font-size:.9rem;color:var(--text)}
+</style>
+
+<div style="max-width:620px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>Employment Verification</h1>
+    <p>Upload your salary slip. AI extracts your employer name, designation, and monthly salary.</p>
+  </div>
+
+  {% if user.employment_verified %}
+  <div class="card fade-up" style="border-color:var(--green);margin-bottom:1.5rem">
+    <div style="display:flex;align-items:center;gap:.875rem;margin-bottom:1rem">
+      <div style="font-size:2rem">✅</div>
+      <div>
+        <div style="font-weight:600;color:var(--green)">Employment Verified</div>
+        <div style="font-size:.82rem;color:var(--muted);margin-top:.2rem">
+          {% if user.employer_name %}Employer: <strong>{{ user.employer_name }}</strong>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="info-row"><div><div class="info-lbl">Employer</div><div class="info-val">{{ user.employer_name or '—' }}</div></div></div>
+    <div class="info-row"><div><div class="info-lbl">Monthly Salary</div><div class="info-val" style="color:var(--gold)">{{ fmt(user.monthly_income) }}</div></div></div>
+    {% if doc %}
+    <div style="font-size:.78rem;color:var(--muted);margin-top:.75rem;padding:.6rem .875rem;background:var(--surface2);border-radius:8px">
+      <strong>AI Summary:</strong> {{ doc.ai_verdict }}
+    </div>
+    {% endif %}
+    <div style="margin-top:1rem;font-size:.8rem;color:var(--dim)">Upload a newer slip to update your salary details.</div>
+  </div>
+  {% endif %}
+
+  <div class="card fade-up d1">
+    <div style="font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:1rem">Upload Salary Slip</div>
+
+    <div style="background:rgba(62,207,142,.06);border:1px solid rgba(62,207,142,.2);border-radius:8px;padding:.875rem;font-size:.8rem;color:var(--muted);line-height:1.75;margin-bottom:1.25rem">
+      <strong style="color:var(--green)">Accepted documents:</strong><br>
+      • Monthly salary slip from your employer (last 1–3 months)<br>
+      • Must show: employer name, your name, net salary amount<br>
+      • Self-employed? Upload last IT return acknowledgement or P&amp;L statement<br>
+      • Formats: PDF, JPG, PNG
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" id="empForm">
+      <div class="upload-zone" id="dropZone"
+           onclick="document.getElementById('slipFile').click()"
+           ondragover="event.preventDefault();this.classList.add('drag')"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleDrop(event)">
+        <input type="file" id="slipFile" name="salary_slip" accept=".pdf,.jpg,.jpeg,.png"
+               style="display:none" onchange="showFile(this)">
+        <div id="uploadPrompt">
+          <div style="font-size:2.5rem;margin-bottom:.75rem">💼</div>
+          <div style="font-weight:600;color:var(--text)">Click or drag your salary slip</div>
+          <div style="font-size:.78rem;color:var(--muted);margin-top:.4rem">PDF, JPG, PNG — max 10 MB</div>
+        </div>
+        <div id="filePreview" style="display:none;text-align:center">
+          <div style="font-size:2rem;margin-bottom:.5rem">📄</div>
+          <div id="fName" style="font-weight:600;color:var(--gold)"></div>
+          <div id="fSize" style="font-size:.75rem;color:var(--muted);margin-top:.25rem"></div>
+        </div>
+      </div>
+
+      <button type="submit" id="subBtn" class="btn btn-primary"
+              style="width:100%;justify-content:center;padding:.875rem;margin-top:1.25rem" disabled>
+        🔍 Verify Employment
+      </button>
+    </form>
+  </div>
+
+  <div style="padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:1rem" class="fade-up d2">
+    <strong style="color:var(--text)">Why employment verification matters</strong><br>
+    Verified employment significantly improves your loan eligibility and may reduce the interest rate
+    offered by lenders. Your salary data is used only to calculate your debt-to-income ratio.
+  </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+function showFile(inp) {
+  var f = inp.files[0]; if (!f) return;
+  document.getElementById('uploadPrompt').style.display = 'none';
+  document.getElementById('filePreview').style.display  = 'block';
+  document.getElementById('fName').textContent = f.name;
+  document.getElementById('fSize').textContent = (f.size/1048576).toFixed(2) + ' MB';
+  document.getElementById('subBtn').disabled   = false;
+}
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropZone').classList.remove('drag');
+  var f = e.dataTransfer.files[0];
+  if (f) { var dt=new DataTransfer(); dt.items.add(f); var i=document.getElementById('slipFile'); i.files=dt.files; showFile(i); }
+}
+document.getElementById('empForm').addEventListener('submit', function() {
+  var b = document.getElementById('subBtn');
+  b.disabled = true;
+  b.textContent = '⏳ Verifying — takes 10–15 seconds…';
+});
+</script>
+{% endblock %}

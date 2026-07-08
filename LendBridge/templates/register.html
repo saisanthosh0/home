@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Register — LendBridge{% endblock %}
+{% block content %}
+<div style="max-width:480px;margin:3rem auto">
+  <div style="text-align:center;margin-bottom:2rem">
+    <div style="font-family:'Playfair Display',serif;font-size:1.4rem;color:var(--gold);margin-bottom:.5rem">LendBridge</div>
+    <h1 style="font-family:'Playfair Display',serif;font-size:2rem;margin-bottom:.25rem">Create Account</h1>
+    <p style="color:var(--muted)">Join the P2P lending platform</p>
+  </div>
+  <div class="card">
+    <form method="POST">
+      <div class="form-group">
+        <label>I want to</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-top:.25rem">
+          <label style="all:unset;cursor:pointer">
+            <input type="radio" name="role" value="lender" id="r-lender" checked style="display:none">
+            <div id="box-lender" onclick="selectRole('lender')" style="text-align:center;padding:1rem;background:var(--surface2);border:2px solid var(--gold);border-radius:10px">
+              <div style="font-size:1.75rem">💼</div>
+              <div style="font-weight:600;font-size:.9rem;margin-top:.4rem">Lend Money</div>
+              <div style="font-size:.72rem;color:var(--muted);margin-top:.2rem">Earn interest</div>
+            </div>
+          </label>
+          <label style="all:unset;cursor:pointer">
+            <input type="radio" name="role" value="borrower" id="r-borrower" style="display:none">
+            <div id="box-borrower" onclick="selectRole('borrower')" style="text-align:center;padding:1rem;background:var(--surface2);border:2px solid var(--border);border-radius:10px">
+              <div style="font-size:1.75rem">🙋</div>
+              <div style="font-weight:600;font-size:.9rem;margin-top:.4rem">Borrow Money</div>
+              <div style="font-size:.72rem;color:var(--muted);margin-top:.2rem">Get funds</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" name="name" placeholder="Rahul Sharma" required>
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" name="email" placeholder="you@example.com" required>
+      </div>
+      <div class="form-group">
+        <label>Phone</label>
+        <input type="tel" name="phone" placeholder="10-digit mobile number">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="Minimum 6 characters" minlength="6" required>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:.875rem">Create Account →</button>
+    </form>
+    <div style="text-align:center;margin-top:1.25rem;font-size:.875rem;color:var(--muted)">
+      Already have an account? <a href="/login">Sign in</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block js %}
+<script>
+function selectRole(r){
+  document.getElementById('r-lender').checked   = r==='lender'
+  document.getElementById('r-borrower').checked = r==='borrower'
+  document.getElementById('box-lender').style.borderColor   = r==='lender'  ? 'var(--gold)' : 'var(--border)'
+  document.getElementById('box-borrower').style.borderColor = r==='borrower'? 'var(--gold)' : 'var(--border)'
+}
+</script>
+{% endblock %}

@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}Marketplace — LendBridge{% endblock %}
+{% block content %}
+<style>
+.pcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;transition:all .25s;display:flex;flex-direction:column}
+.pcard:hover{border-color:var(--gold-dim);transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,.3)}
+.proposals-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.25rem}
+.filter-bar{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end}
+.filter-bar .form-group{margin:0;flex:1;min-width:130px}
+</style>
+
+<div class="page-header fade-up">
+  <h1>Loan Marketplace</h1>
+  <p>{{ proposals|length }} open proposal(s) &middot; Lender transfers principal to your UPI after acceptance</p>
+</div>
+
+<form method="GET" class="filter-bar fade-up d1">
+  <div class="form-group"><label>Min Amount</label><input type="number" name="min_amount" placeholder="0" value="{{ request.args.get('min_amount','') }}"></div>
+  <div class="form-group"><label>Max Amount</label><input type="number" name="max_amount" placeholder="Any" value="{{ request.args.get('max_amount','') }}"></div>
+  <div class="form-group"><label>Max Rate %</label><input type="number" name="max_rate" placeholder="Any" step=".1" value="{{ request.args.get('max_rate','') }}"></div>
+  <div class="form-group"><label>Max Tenure (months)</label><input type="number" name="max_tenure" placeholder="Any" value="{{ request.args.get('max_tenure','') }}"></div>
+  <button type="submit" class="btn btn-primary">Filter</button>
+  <a href="/marketplace" class="btn btn-ghost">Reset</a>
+</form>
+
+{% if session.role == 'borrower' %}
+  {% if not user.is_verified %}
+  <div class="alert alert-warning fade-up" style="margin-bottom:1.5rem">
+    ⚠️ <a href="/kyc"><strong>Complete KYC</strong></a> before accepting loan offers.
+  </div>
+  {% elif not user.upi_id %}
+  <div class="alert alert-warning fade-up" style="margin-bottom:1.5rem">
+    ⚠️ <a href="/profile"><strong>Add your UPI ID</strong></a> in your profile — lenders need it to transfer money to you.
+  </div>
+  {% else %}
+  <div class="alert alert-info fade-up" style="margin-bottom:1.5rem">
+    💡 Accepting an offer creates a pending loan. The lender will scan a UPI QR and transfer the principal to <strong>{{ user.upi_id }}</strong>, then confirm with a UTR to activate the loan.
+  </div>
+  {% endif %}
+{% endif %}
+
+{% if proposals %}
+<div class="proposals-grid fade-up d2">
+  {% for p in proposals %}
+  {% set emi_preview = ((p.amount * (p.interest_rate/12/100) * ((1+p.interest_rate/12/100)**p.tenure_months)) / (((1+p.interest_rate/12/100)**p.tenure_months)-1)) %}
+  <div class="pcard" data-pid="{{ p.id }}" data-lender="{{ p.lender_id }}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem">
+      <div>
+        <div style="font-family:'Playfair Display',serif;font-size:2rem;line-height:1">&#8377;{{ "{:,.0f}".format(p.amount) }}</div>
+        <div style="font-size:.875rem;color:var(--muted);margin-top:.2rem">@ {{ p.interest_rate }}% p.a.</div>
+      </div>
+      <span class="pill pill-open">Open</span>
+    </div>
+    {% if p.purpose %}<div style="font-size:.78rem;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.4rem">{{ p.purpose }}</div>{% endif %}
+    {% if p.description %}<div style="font-size:.82rem;color:var(--muted);margin-bottom:.875rem;line-height:1.5;flex:1">{{ p.description[:100] }}{% if p.description|length>100 %}...{% endif %}</div>{% endif %}
+    <div style="display:flex;gap:1.5rem;margin:.75rem 0">
+      <div><div style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:600">{{ p.tenure_months }}m</div><div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Tenure</div></div>
+      <div><div style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:600">{{ p.min_credit_score or 'Any' }}</div><div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Min Score</div></div>
+      <div><div style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:600;color:var(--gold)">&#8377;{{ "{:,.0f}".format(emi_preview) }}</div><div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">EMI/mo</div></div>
+    </div>
+    <div style="border-top:1px solid var(--border);padding-top:.875rem;margin-top:auto;display:flex;justify-content:space-between;align-items:center">
+      <div style="font-size:.78rem;color:var(--muted)">By {{ p.lender_name }}</div>
+      {% if session.role == 'borrower' %}
+        <button class="btn btn-primary btn-sm"
+                onclick="openModal('{{ p.id }}','{{ '{:,.0f}'.format(p.amount) }}','{{ p.interest_rate }}','{{ p.tenure_months }}','{{ '{:,.0f}'.format(emi_preview) }}')"
+                {% if not user.is_verified or not user.upi_id %}
+                disabled title="{% if not user.is_verified %}Complete KYC first{% else %}Add UPI ID in Profile{% endif %}"
+                {% endif %}>
+          Accept Offer
+        </button>
+      {% else %}
+        <span style="font-size:.78rem;color:var(--dim)">Log in as borrower</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state card fade-up d2">
+  <div class="empty-icon">&#127970;</div>
+  <h3>No proposals match your filters</h3>
+  <p><a href="/marketplace">Reset filters</a></p>
+</div>
+{% endif %}
+
+<!-- Confirm Modal -->
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;backdrop-filter:blur(6px);align-items:center;justify-content:center" onclick="if(event.target===this)closeModal()">
+  <div class="card" style="max-width:460px;width:90%;max-height:92vh;overflow-y:auto">
+    <h3 style="font-family:'Playfair Display',serif;font-size:1.3rem;margin-bottom:1.25rem">Confirm Loan Acceptance</h3>
+
+    <div style="background:var(--surface2);border-radius:10px;padding:1rem;margin-bottom:1rem;display:grid;grid-template-columns:1fr 1fr;gap:.75rem;font-size:.875rem">
+      <div><div style="color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em">Principal</div><div style="font-weight:700;color:var(--gold)" id="m-amount"></div></div>
+      <div><div style="color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em">Rate</div><div style="font-weight:700" id="m-rate"></div></div>
+      <div><div style="color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em">Tenure</div><div style="font-weight:700" id="m-tenure"></div></div>
+      <div><div style="color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em">EMI/month</div><div style="font-weight:700;color:var(--green)" id="m-emi"></div></div>
+    </div>
+
+    <div style="background:rgba(74,158,255,.07);border:1px solid rgba(74,158,255,.2);border-radius:8px;padding:.875rem;font-size:.82rem;margin-bottom:1rem;line-height:1.7;color:var(--muted)">
+      <strong style="color:var(--blue)">What happens after you accept:</strong><br>
+      1. Loan created as <strong style="color:var(--amber)">pending</strong><br>
+      2. You and the lender go to a payment page<br>
+      3. Lender <strong>scans your UPI QR code</strong> and transfers the principal<br>
+      4. Lender enters the <strong>UTR reference number</strong> as proof<br>
+      5. Loan activates &mdash; you begin repaying via EMIs
+    </div>
+
+    <div style="background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.2);border-radius:8px;padding:.875rem;font-size:.85rem;margin-bottom:1.25rem">
+      &#128184; Lender will transfer to your UPI: <strong style="color:var(--gold)">{{ user.upi_id }}</strong>
+      <br><span style="font-size:.75rem;color:var(--dim)">Wrong UPI? <a href="/profile">Update it in Profile</a> first.</span>
+    </div>
+
+    <!-- Credit Limit Panel -->
+    <div id="limitPanel" style="display:none;background:rgba(62,207,142,.06);border:1px solid rgba(62,207,142,.2);border-radius:10px;padding:.875rem;margin-bottom:.875rem">
+      <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.625rem">&#127881; Your Pre-Approved Limit with This Lender</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem">
+        <div>
+          <div style="font-size:.7rem;color:var(--muted)">Available Limit</div>
+          <div id="limAvail" style="font-family:'Playfair Display',serif;font-size:1.5rem;color:var(--gold)">—</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:.7rem;color:var(--muted)">Score</div>
+          <div id="limScore" style="font-weight:800;font-size:1.25rem">—</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:.7rem;color:var(--muted)">Multiplier</div>
+          <div id="limMult" style="font-weight:700;font-size:1rem">—</div>
+        </div>
+      </div>
+      <div id="limWarning" style="display:none;margin-top:.6rem;padding:.45rem .7rem;background:rgba(239,68,68,.08);border-radius:6px;font-size:.75rem;color:#f87171"></div>
+    </div>
+    <div id="limitLoading" style="display:none;text-align:center;padding:.5rem;font-size:.78rem;color:var(--muted)">&#127881; Checking your limit…</div>
+
+    <div id="m-error" style="display:none;padding:.75rem;background:rgba(245,101,101,.1);border:1px solid rgba(245,101,101,.3);border-radius:8px;font-size:.82rem;color:var(--red);margin-bottom:1rem"></div>
+
+    <div style="display:flex;gap:.75rem">
+      <button class="btn btn-ghost" style="flex:1" onclick="closeModal()">Cancel</button>
+      <!-- ML Risk Score Panel -->
+      <div id="mlPanel" style="display:none;background:var(--surface2);border-radius:10px;padding:1rem;margin-bottom:.875rem">
+        <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.75rem">🤖 ML Risk Assessment</div>
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap">
+          <div style="flex:1;text-align:center;padding:.6rem;background:var(--surface);border-radius:8px;border:1px solid var(--border)">
+            <div id="mlProb" style="font-size:1.4rem;font-weight:800">—</div>
+            <div style="font-size:.65rem;color:var(--muted);margin-top:.2rem">Default Probability</div>
+          </div>
+          <div style="flex:1;text-align:center;padding:.6rem;background:var(--surface);border-radius:8px;border:1px solid var(--border)">
+            <div id="mlLabel" style="font-size:1rem;font-weight:700">—</div>
+            <div style="font-size:.65rem;color:var(--muted);margin-top:.2rem">Risk Level</div>
+          </div>
+          <div style="flex:1;text-align:center;padding:.6rem;background:var(--surface);border-radius:8px;border:1px solid var(--border)">
+            <div id="mlRate" style="font-size:1rem;font-weight:700">—</div>
+            <div style="font-size:.65rem;color:var(--muted);margin-top:.2rem">Suggested Rate</div>
+          </div>
+        </div>
+        <div id="mlFraud" style="display:none;margin-top:.6rem;padding:.5rem .75rem;background:rgba(239,68,68,.08);border-radius:6px;font-size:.75rem;color:#f87171">
+          ⚠️ Isolation Forest alert: Unusual borrower profile detected
+        </div>
+      </div>
+      <div id="mlLoading" style="display:none;text-align:center;padding:.75rem;font-size:.82rem;color:var(--muted)">🤖 Running ML assessment…</div>
+
+      <button class="btn btn-primary" style="flex:1" id="confirmBtn" onclick="doAccept()">Accept &amp; Go to Payment</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+var pid = null;
+function openModal(p, amount, rate, tenure, emi){
+  pid = p;
+  document.getElementById('m-amount').textContent  = '&#8377;' + amount;
+  document.getElementById('m-rate').textContent    = rate + '% p.a.';
+  document.getElementById('m-tenure').textContent  = tenure + ' months';
+  document.getElementById('m-emi').textContent     = '&#8377;' + emi + ' / month';
+  document.getElementById('m-error').style.display = 'none';
+  document.getElementById('confirmBtn').disabled   = false;
+  document.getElementById('confirmBtn').textContent = 'Accept & Go to Payment';
+  document.getElementById('modal').style.display   = 'flex';
+
+  // Fetch ML score for this proposal
+  document.getElementById('mlPanel').style.display   = 'none';
+  document.getElementById('mlLoading').style.display = 'block';
+  fetch('/ml/score?pid=' + p)
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      document.getElementById('mlLoading').style.display = 'none';
+      if (d.default_prob !== null && d.default_prob !== undefined) {
+        document.getElementById('mlPanel').style.display = 'block';
+        var probEl  = document.getElementById('mlProb');
+        var lblEl   = document.getElementById('mlLabel');
+        var rateEl  = document.getElementById('mlRate');
+        var fraudEl = document.getElementById('mlFraud');
+
+        probEl.textContent  = d.default_prob + '%';
+        probEl.style.color  = d.risk_color;
+        lblEl.textContent   = d.risk_label + ' Risk';
+        lblEl.style.color   = d.risk_color;
+        rateEl.textContent  = d.suggested_rate ? d.suggested_rate + '%' : '—';
+        fraudEl.style.display = d.is_anomaly ? 'block' : 'none';
+      }
+    })
+    .catch(function(){ document.getElementById('mlLoading').style.display = 'none'; });
+
+  // Fetch credit limit for this lender (borrower's pre-approved limit)
+  document.getElementById('limitPanel').style.display   = 'none';
+  document.getElementById('limitLoading').style.display = 'block';
+  // Get lender_id from proposal data attribute
+  var card = document.querySelector('[data-pid="'+p+'"]');
+  var lenderId = card ? card.getAttribute('data-lender') : null;
+  if (lenderId) {
+    fetch('/api/credit-limit/' + lenderId)
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        document.getElementById('limitLoading').style.display = 'none';
+        if (d.approved_limit !== undefined) {
+          document.getElementById('limitPanel').style.display = 'block';
+          var sc = d.repayment_score || 50;
+          var scColor = d.score_color || '#f59e0b';
+          document.getElementById('limAvail').textContent = '&#8377;' + (d.available_limit||0).toLocaleString('en-IN');
+          document.getElementById('limScore').textContent = sc + '/100';
+          document.getElementById('limScore').style.color = scColor;
+          document.getElementById('limMult').textContent  = (d.multiplier||1).toFixed(2) + '×';
+          var warn = document.getElementById('limWarning');
+          if (d.available_limit < /* loan amount raw */ 0) {
+            warn.style.display = 'block';
+            warn.textContent = '⚠️ This loan exceeds your available limit with this lender.';
+          } else {
+            warn.style.display = 'none';
+          }
+        }
+      })
+      .catch(function(){ document.getElementById('limitLoading').style.display = 'none'; });
+  } else {
+    document.getElementById('limitLoading').style.display = 'none';
+  }
+}
+function closeModal(){
+  document.getElementById('modal').style.display = 'none';
+  pid = null;
+}
+function setErr(msg){
+  document.getElementById('m-error').textContent    = msg;
+  document.getElementById('m-error').style.display  = 'block';
+  document.getElementById('confirmBtn').disabled    = false;
+  document.getElementById('confirmBtn').textContent = 'Accept & Go to Payment';
+}
+function doAccept(){
+  if(!pid) return;
+  var btn = document.getElementById('confirmBtn');
+  btn.disabled   = true;
+  btn.textContent = 'Creating loan...';
+  fetch('/proposal/' + pid + '/accept', {method:'POST'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(d.error){
+        if(d.need_upi){ closeModal(); showToast('Add your UPI ID in Profile first','error'); setTimeout(function(){ location.href='/profile'; },1500); }
+        else setErr(d.error);
+        return;
+      }
+      showToast('Loan request created! Loading payment page...','success');
+      setTimeout(function(){ location.href = d.redirect; }, 700);
+    })
+    .catch(function(e){ setErr('Network error: ' + e.message); });
+}
+</script>
+{% endblock %}

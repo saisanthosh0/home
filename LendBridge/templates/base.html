@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}LendBridge{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0f14;--surface:#151822;--surface2:#1c2030;--border:#252a3a;--gold:#c9a84c;--gold-light:#e8c96d;--gold-dim:#5a4820;--text:#e8e9f0;--muted:#7a8099;--dim:#4a5070;--green:#3ecf8e;--red:#f56565;--blue:#4a9eff;--amber:#f59e0b;--radius:12px;--shadow:0 4px 24px rgba(0,0,0,.4)}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;font-size:15px;line-height:1.6;min-height:100vh}
+a{color:var(--gold);text-decoration:none}a:hover{color:var(--gold-light)}
+nav{position:sticky;top:0;z-index:100;background:rgba(13,15,20,.95);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;gap:1.5rem;height:64px}
+.brand{font-family:'Playfair Display',serif;font-size:1.4rem;color:var(--gold);flex-shrink:0}.brand span{color:var(--text)}
+.nav-links{display:flex;gap:.25rem;flex:1}.nav-links a{color:var(--muted);font-size:.875rem;font-weight:500;padding:.4rem .8rem;border-radius:8px;transition:all .2s}.nav-links a:hover{color:var(--text);background:var(--surface2)}
+.nav-right{display:flex;align-items:center;gap:1rem;margin-left:auto}
+.role-pill{font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:99px;text-transform:uppercase;letter-spacing:.05em}
+.role-lender{background:rgba(201,168,76,.15);color:var(--gold)}.role-borrower{background:rgba(62,207,142,.15);color:var(--green)}
+.notif-btn{position:relative;background:none;border:none;cursor:pointer;color:var(--muted);padding:.5rem;border-radius:8px;transition:color .2s}.notif-btn:hover{color:var(--text);background:var(--surface2)}
+.notif-dot{position:absolute;top:4px;right:4px;width:8px;height:8px;background:var(--gold);border-radius:50%;display:none}.notif-dot.on{display:block}
+.notif-panel{position:fixed;top:72px;right:1.5rem;z-index:200;width:360px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);display:none}.notif-panel.open{display:block}
+.notif-head{padding:1rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.notif-list{max-height:420px;overflow-y:auto}
+.notif-item{padding:.875rem 1.25rem;border-bottom:1px solid rgba(37,42,58,.5);transition:background .2s}.notif-item:hover{background:var(--surface2)}.notif-item.unread{border-left:3px solid var(--gold)}
+.notif-title{font-size:.8rem;font-weight:600;margin-bottom:.2rem}.notif-msg{font-size:.78rem;color:var(--muted);line-height:1.4}.notif-time{font-size:.7rem;color:var(--dim);margin-top:.25rem}
+main{max-width:1280px;margin:0 auto;padding:2rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;transition:border-color .2s}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem}
+.card-title{font-family:'Playfair Display',serif;font-size:1.1rem}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem 1.5rem;position:relative;overflow:hidden}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--gold),transparent)}
+.stat-label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.5rem}
+.stat-value{font-family:'Playfair Display',serif;font-size:1.8rem;line-height:1}.stat-sub{font-size:.75rem;color:var(--muted);margin-top:.25rem}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}
+th{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:.75rem 1rem;border-bottom:1px solid var(--border);text-align:left}
+td{padding:.875rem 1rem;border-bottom:1px solid rgba(37,42,58,.5);font-size:.875rem}tr:last-child td{border-bottom:none}tr:hover td{background:rgba(255,255,255,.02)}
+.mono{font-family:'JetBrains Mono',monospace;font-size:.85em}
+.btn{display:inline-flex;align-items:center;gap:.5rem;padding:.6rem 1.25rem;border-radius:8px;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.875rem;font-weight:600;transition:all .2s;white-space:nowrap;text-decoration:none}
+.btn-primary{background:var(--gold);color:#0d0f14}.btn-primary:hover{background:var(--gold-light);transform:translateY(-1px)}
+.btn-outline{background:transparent;color:var(--gold);border:1px solid var(--gold-dim)}.btn-outline:hover{background:rgba(201,168,76,.1)}
+.btn-ghost{background:var(--surface2);color:var(--text)}.btn-ghost:hover{background:var(--border)}
+.btn-green{background:rgba(62,207,142,.15);color:var(--green);border:1px solid rgba(62,207,142,.3)}.btn-green:hover{background:rgba(62,207,142,.25)}
+.btn-danger{background:rgba(245,101,101,.15);color:var(--red);border:1px solid rgba(245,101,101,.3)}.btn-danger:hover{background:rgba(245,101,101,.25)}
+.btn-sm{padding:.4rem .875rem;font-size:.8rem}.btn:disabled{opacity:.5;cursor:not-allowed}
+.form-group{margin-bottom:1.25rem}
+label{display:block;font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:.5rem}
+input,select,textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.9rem;padding:.75rem 1rem;transition:border-color .2s;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--gold-dim)}input::placeholder{color:var(--dim)}select option{background:var(--surface2)}
+.pill{display:inline-block;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:3px 9px;border-radius:99px}
+.pill-open{background:rgba(74,158,255,.15);color:var(--blue)}.pill-active{background:rgba(62,207,142,.15);color:var(--green)}
+.pill-completed{background:rgba(201,168,76,.15);color:var(--gold)}.pill-accepted{background:rgba(245,158,11,.15);color:var(--amber)}
+.pill-pending{background:rgba(122,128,153,.15);color:var(--muted)}.pill-approved{background:rgba(62,207,142,.15);color:var(--green)}
+.pill-rejected{background:rgba(245,101,101,.15);color:var(--red)}.pill-defaulted{background:rgba(245,101,101,.15);color:var(--red)}
+.pill-disbursement{background:rgba(74,158,255,.15);color:var(--blue)}.pill-repayment{background:rgba(62,207,142,.15);color:var(--green)}
+.pill-late_fee{background:rgba(245,101,101,.15);color:var(--red)}
+.alert{padding:.875rem 1.25rem;border-radius:8px;font-size:.875rem;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem}
+.alert-success{background:rgba(62,207,142,.1);border:1px solid rgba(62,207,142,.3);color:var(--green)}
+.alert-error{background:rgba(245,101,101,.1);border:1px solid rgba(245,101,101,.3);color:var(--red)}
+.alert-info{background:rgba(74,158,255,.1);border:1px solid rgba(74,158,255,.3);color:var(--blue)}
+.alert-warning{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:var(--amber)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5rem}
+@media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr}}
+.page-header{margin-bottom:2rem}.page-header h1{font-family:'Playfair Display',serif;font-size:1.8rem;margin-bottom:.25rem}.page-header p{color:var(--muted);font-size:.9rem}
+.progress-bar{height:8px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:.5rem}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--gold),var(--green));border-radius:99px}
+.empty-state{text-align:center;padding:3rem 1rem;color:var(--muted)}.empty-icon{font-size:2.5rem;margin-bottom:1rem;opacity:.5}.empty-state h3{font-size:1rem;margin-bottom:.5rem;color:var(--text)}
+hr{border:none;border-top:1px solid var(--border);margin:1.5rem 0}
+.toast{position:fixed;bottom:2rem;right:2rem;z-index:9999;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem 1.5rem;min-width:280px;box-shadow:var(--shadow);display:flex;align-items:center;gap:.75rem;transform:translateX(120%);transition:transform .35s cubic-bezier(.34,1.56,.64,1);font-size:.875rem}.toast.show{transform:translateX(0)}.toast.success{border-color:rgba(62,207,142,.4)}.toast.error{border-color:rgba(245,101,101,.4)}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{animation:fadeUp .5s ease forwards}.d1{animation-delay:.1s}.d2{animation-delay:.2s}.d3{animation-delay:.3s}
+</style>
+</head>
+<body>
+
+{% if session.user_id %}
+<nav>
+  <div class="brand">Lend<span>Bridge</span></div>
+  <div class="nav-links">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/marketplace">Marketplace</a>
+    {% if session.role == 'lender' %}<a href="/proposal/new">+ New Proposal</a>{% endif %}
+    {% if session.role == 'borrower' %}<a href="/kyc">KYC</a><a href="/cibil">CIBIL</a><a href="/bank-statement">Bank Stmt</a><a href="/employment">Employment</a><a href="/video-kyc">Video KYC</a><a href="/credit-limit">&#127881; Limit</a>{% endif %}
+    <a href="/transactions">Transactions</a>
+    <a href="/ml/dashboard">🤖 ML</a>
+    <a href="/profile">Profile</a>
+  </div>
+  <div class="nav-right">
+    <span class="role-pill role-{{ session.role }}">{{ session.role }}</span>
+    <button class="notif-btn" onclick="toggleNotif()" id="notifBtn">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      </svg>
+      <span class="notif-dot {% if unread > 0 %}on{% endif %}" id="notifDot"></span>
+    </button>
+    <a href="/logout" class="btn btn-ghost btn-sm">Logout</a>
+  </div>
+</nav>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-head">
+    <span style="font-size:.875rem;font-weight:600">Notifications</span>
+    <button class="btn btn-ghost btn-sm" onclick="markRead()">Mark all read</button>
+  </div>
+  <div class="notif-list">
+    {% for n in notifs %}
+    <div class="notif-item {% if not n.is_read %}unread{% endif %}">
+      <div class="notif-title">{{ n.title }}</div>
+      <div class="notif-msg">{{ n.message }}</div>
+      <div class="notif-time">{{ n.created_at[:16] }}</div>
+    </div>
+    {% else %}
+    <div style="padding:1.5rem;text-align:center;color:var(--muted);font-size:.85rem">No notifications</div>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<nav>
+  <div class="brand">Lend<span>Bridge</span></div>
+  <div style="margin-left:auto;display:flex;gap:.75rem">
+    <a href="/login"  class="btn btn-ghost btn-sm">Login</a>
+    <a href="/signup" class="btn btn-primary btn-sm">Get Started</a>
+  </div>
+</nav>
+{% endif %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div style="max-width:1280px;margin:1rem auto;padding:0 2rem">
+  {% for cat, msg in messages %}
+  <div class="alert alert-{{ cat }}">
+    <span>{% if cat=='success' %}✓{% elif cat=='error' %}✕{% else %}ℹ{% endif %}</span>{{ msg }}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<main>{% block content %}{% endblock %}</main>
+
+<div class="toast" id="toast">
+  <span id="toastIcon">✓</span><span id="toastMsg"></span>
+</div>
+
+<script>
+function toggleNotif(){document.getElementById('notifPanel').classList.toggle('open')}
+document.addEventListener('click',function(e){
+  if(!e.target.closest('.notif-panel')&&!e.target.closest('.notif-btn'))
+    document.getElementById('notifPanel')?.classList.remove('open')
+})
+function markRead(){
+  fetch('/api/notifications/read',{method:'POST'}).then(()=>{
+    document.querySelectorAll('.notif-item').forEach(el=>el.classList.remove('unread'))
+    document.getElementById('notifDot')?.classList.remove('on')
+  })
+}
+function showToast(msg,type='success'){
+  const t=document.getElementById('toast')
+  t.className='toast '+type
+  document.getElementById('toastIcon').textContent=type==='success'?'✓':'✕'
+  document.getElementById('toastMsg').textContent=msg
+  t.classList.add('show')
+  setTimeout(()=>t.classList.remove('show'),3500)
+}
+</script>
+{% block js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}Loan Details — LendBridge{% endblock %}
+{% block content %}
+<div class="page-header fade-up">
+  <h1>Loan Details</h1>
+  <p style="font-family:'JetBrains Mono',monospace;font-size:.82rem;color:var(--muted)">{{ loan.id[:8] }}…</p>
+</div>
+
+<div class="grid-2 fade-up d1" style="margin-bottom:1.5rem">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Summary</span>
+      <span class="pill pill-{{ loan.status }}">{{ loan.status }}</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Principal</div><div class="mono" style="font-size:1.25rem">₹{{ "{:,.2f}".format(loan.principal) }}</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Outstanding</div><div class="mono" style="font-size:1.25rem;color:var(--amber)">₹{{ "{:,.2f}".format(loan.outstanding_balance) }}</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Rate</div><div>{{ loan.interest_rate }}% p.a.</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Monthly EMI</div><div class="mono" style="color:var(--gold)">₹{{ "{:,.2f}".format(loan.emi_amount) }}</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Tenure</div><div>{{ loan.tenure_months }} months</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Next Due</div><div style="color:var(--gold)">{{ loan.next_due_date }}</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Disbursed</div><div>{{ loan.disbursed_at[:10] }}</div></div>
+      <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Payments</div><div>{{ paid }} / {{ loan.tenure_months }}</div></div>
+    </div>
+    <div style="margin-top:1.25rem">
+      <div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.5rem">Repayment Progress</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:{{ (paid/loan.tenure_months*100)|int if loan.tenure_months else 0 }}%"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:.3rem">
+        <span>{{ paid }} paid</span><span>{{ remaining }} remaining</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span class="card-title">Parties</span></div>
+    <div style="display:flex;flex-direction:column;gap:1rem">
+      <div style="padding:1rem;background:var(--surface2);border-radius:8px">
+        <div style="font-size:.7rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">Lender</div>
+        <div style="font-weight:600">{{ loan.lender_name }}</div>
+        <div style="font-size:.8rem;color:var(--muted)">{{ loan.lender_email }}</div>
+      </div>
+      <div style="padding:1rem;background:var(--surface2);border-radius:8px">
+        <div style="font-size:.7rem;color:var(--green);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">Borrower</div>
+        <div style="font-weight:600">{{ loan.borrower_name }}</div>
+        <div style="font-size:.8rem;color:var(--muted)">{{ loan.borrower_email }}</div>
+        <div style="margin-top:.5rem;font-size:.8rem">CIBIL Score: <span class="mono" style="color:var(--gold)">{{ loan.borrower_score or 'N/A' }}</span></div>
+        {% if loan.ml_risk_label %}
+        <div style="margin-top:.6rem;display:inline-flex;align-items:center;gap:.4rem;padding:.25rem .7rem;border-radius:12px;font-size:.72rem;font-weight:700;
+          background:{% if loan.ml_risk_label=='Low' %}rgba(16,212,106,.12){% elif loan.ml_risk_label=='Medium' %}rgba(245,158,11,.12){% elif loan.ml_risk_label=='High' %}rgba(249,115,22,.12){% else %}rgba(239,68,68,.12){% endif %};
+          color:{% if loan.ml_risk_label=='Low' %}var(--green){% elif loan.ml_risk_label=='Medium' %}var(--amber){% elif loan.ml_risk_label=='High' %}#f97316{% else %}var(--red){% endif %}">
+          🤖 ML: {{ loan.ml_risk_label }} Risk
+          {% if loan.ml_default_prob %}&nbsp;({{ loan.ml_default_prob }}% default prob){% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      {% if session.role == 'borrower' and loan.status == 'active' %}
+      <div style="border-top:1px solid var(--border);padding-top:1rem;margin-top:.5rem">
+        <div style="font-size:.7rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.75rem;font-weight:600">Pay EMI via UPI</div>
+        <!-- Server-generated QR — scan with any UPI app to pay the lender -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:.75rem">
+          <div style="background:#fff;border-radius:10px;padding:10px;display:inline-block;box-shadow:0 2px 12px rgba(0,0,0,.3)">
+            <img src="/qr/emi/{{ loan.id }}" style="width:180px;height:180px;display:block"
+                 alt="UPI QR to pay EMI"
+                 onerror="this.style.display='none';document.getElementById('upi-fallback').style.display='block'">
+            <div id="upi-fallback" style="display:none;width:180px;padding:.5rem;text-align:center;font-size:.75rem;color:#333">
+              Pay to UPI: <strong>{{ loan.lender_upi or 'Not set' }}</strong>
+            </div>
+          </div>
+          <div style="font-size:.78rem;color:var(--muted);text-align:center;line-height:1.5">
+            Scan to pay <strong style="color:var(--gold)">₹{{ "{:,.2f}".format(loan.emi_amount) }}</strong> EMI to {{ loan.lender_name }}<br>
+            <span style="font-size:.7rem;color:var(--dim)">Amount pre-filled · Opens GPay / PhonePe / Paytm</span>
+          </div>
+          <a href="{{ upi_emi_url }}" class="btn btn-green btn-sm" style="width:100%;justify-content:center">
+            💳 Open UPI App
+          </a>
+          <button onclick="showUTRModal()" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center">
+            ✅ I've paid — enter UTR
+          </button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card fade-up d2">
+  <div class="card-header"><span class="card-title">Transaction History</span></div>
+
+  {% if session.role == 'lender' and loan.status == 'active' %}
+  <div id="emiRiskBanner" style="display:none;padding:.75rem 1rem;border-radius:8px;font-size:.8rem;margin-bottom:1rem"></div>
+  <script>
+  fetch('/ml/emi-risk/{{ loan.borrower_id }}')
+    .then(function(r){ return r.json(); })
+    .then(function(d) {
+      var banner = document.getElementById('emiRiskBanner');
+      if (d.level === 'danger') {
+        banner.style.display = 'block';
+        banner.style.background = 'rgba(239,68,68,.08)';
+        banner.style.border = '1px solid rgba(239,68,68,.25)';
+        banner.style.color = '#f87171';
+        banner.innerHTML = '⚠️ <strong>EMI Risk Alert:</strong> ML model estimates ' + d.risk_pct + '% probability of missed next EMI. Consider sending a reminder.';
+      } else if (d.level === 'warn') {
+        banner.style.display = 'block';
+        banner.style.background = 'rgba(245,158,11,.08)';
+        banner.style.border = '1px solid rgba(245,158,11,.25)';
+        banner.style.color = 'var(--amber)';
+        banner.innerHTML = '⚡ <strong>EMI Watch:</strong> Moderate risk (' + d.risk_pct + '%) of late payment. Loan is being monitored.';
+      }
+    }).catch(function(){});
+  </script>
+  {% endif %}
+
+  {% if txns %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>From</th><th>To</th><th>UTR / Ref</th><th>Note</th></tr></thead>
+      <tbody>
+      {% for t in txns %}
+      <tr>
+        <td style="color:var(--muted);font-size:.8rem">{{ t.created_at[:16] }}</td>
+        <td><span class="pill pill-{{ t.type }}">{{ t.type.replace('_',' ') }}</span></td>
+        <td class="mono">₹{{ "{:,.2f}".format(t.amount) }}</td>
+        <td style="font-size:.85rem">{{ t.payer_name }}</td>
+        <td style="font-size:.85rem">{{ t.payee_name }}</td>
+        <td style="font-size:.72rem;color:var(--muted);font-family:'JetBrains Mono',monospace">
+          {{ t.utr_number[:20] if t.utr_number else (t.razorpay_payment_id[:16] if t.razorpay_payment_id else '—') }}
+        </td>
+        <td style="font-size:.8rem;color:var(--muted)">{{ t.note or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state"><div class="empty-icon">📊</div><h3>No transactions yet</h3></div>
+  {% endif %}
+
+  <!-- Credit Limit Strip + Repayment History Link -->
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;margin-top:1rem;padding:1rem;background:var(--surface2);border-radius:10px;border:1px solid var(--border)">
+    <div style="display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap">
+      <div>
+        <div style="font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Pre-approved Limit</div>
+        <div id="ld-limit" style="font-family:'Playfair Display',serif;font-size:1.25rem;color:var(--gold)">Loading…</div>
+      </div>
+      <div>
+        <div style="font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Repayment Score</div>
+        <div id="ld-score" style="font-weight:700;font-size:1rem">—</div>
+      </div>
+      <div>
+        <div style="font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Multiplier</div>
+        <div id="ld-mult" style="font-weight:700;font-size:1rem">—</div>
+      </div>
+    </div>
+    <a href="/loan/{{ loan.id }}/repayment-history" class="btn btn-ghost btn-sm">
+      &#128202; Repayment History →
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+<!-- UTR confirmation modal -->
+<div id="utrModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;backdrop-filter:blur(6px);align-items:center;justify-content:center" onclick="if(event.target===this)hideUTRModal()">
+  <div class="card" style="max-width:420px;width:90%">
+    <h3 style="font-family:'Playfair Display',serif;font-size:1.2rem;margin-bottom:1rem">Confirm EMI Payment</h3>
+    <p style="font-size:.85rem;color:var(--muted);margin-bottom:1.25rem">
+      After paying via UPI, enter the UTR/reference number from your UPI app to record the payment.
+    </p>
+    <div class="form-group">
+      <label>UTR / Reference Number</label>
+      <input type="text" id="emiUTR" placeholder="e.g. 123456789012"
+             style="font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em"
+             maxlength="25" oninput="this.value=this.value.toUpperCase().replace(/\s/g,'')">
+    </div>
+    <div style="display:flex;gap:.75rem;margin-top:.5rem">
+      <button class="btn btn-ghost" style="flex:1" onclick="hideUTRModal()">Cancel</button>
+      <button class="btn btn-primary" style="flex:1" onclick="submitEMIUTR()">Confirm Payment</button>
+    </div>
+  </div>
+</div>
+
+{% block js %}
+<script>
+var LOAN_ID = {{ loan.id | tojson }};
+
+function showUTRModal() {
+  document.getElementById('utrModal').style.display = 'flex';
+  document.getElementById('emiUTR').focus();
+}
+function hideUTRModal() {
+  document.getElementById('utrModal').style.display = 'none';
+}
+
+function submitEMIUTR() {
+  var utr = document.getElementById('emiUTR').value.toUpperCase().replace(/\s/g,'');
+  var ok  = /^\d{12}$/.test(utr) || /^[A-Z0-9]{12,22}$/.test(utr);
+  if (!ok) {
+    showToast('Enter a valid UTR (12 digits or 12–22 alphanumeric)', 'error');
+    return;
+  }
+  fetch('/loan/' + LOAN_ID + '/repay-utr', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({utr: utr})
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(d){
+    if (d.success) {
+      hideUTRModal();
+      showToast('✅ EMI confirmed! Balance: ₹' + d.new_balance.toLocaleString('en-IN',{minimumFractionDigits:2}), 'success');
+      setTimeout(function(){ location.reload(); }, 1500);
+    } else {
+      showToast('❌ ' + (d.error || 'Failed'), 'error');
+    }
+  })
+  .catch(function(e){ showToast('Network error', 'error'); });
+}
+
+// Load credit limit for this lender↔borrower pair
+(function(){
+  var LENDER_ID   = {{ loan.lender_id | tojson }};
+  var BORROWER_ID = {{ loan.borrower_id | tojson }};
+  var MY_ROLE     = {{ session.role | tojson }};
+  var url = '/api/credit-limit/' + LENDER_ID +
+            (MY_ROLE === 'lender' ? '?borrower_id=' + BORROWER_ID : '');
+  fetch(url)
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (d.approved_limit !== undefined) {
+        var sc = d.repayment_score || 50;
+        var scColor = d.score_color || '#f59e0b';
+        var multColor = d.multiplier >= 1.1 ? '#3ecf8e' : d.multiplier >= 0.9 ? '#f59e0b' : '#ef4444';
+        document.getElementById('ld-limit').textContent = '₹' + (d.available_limit||0).toLocaleString('en-IN') + ' available';
+        var scoreEl = document.getElementById('ld-score');
+        scoreEl.textContent = sc + '/100 — ' + (d.score_label||'');
+        scoreEl.style.color = scColor;
+        var multEl = document.getElementById('ld-mult');
+        multEl.textContent = (d.multiplier||1).toFixed(2) + '×';
+        multEl.style.color = multColor;
+      } else {
+        document.getElementById('ld-limit').textContent = 'No history yet';
+      }
+    })
+    .catch(function(){ document.getElementById('ld-limit').textContent = '—'; });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}Repayment History — {{ loan.borrower_name }}{% endblock %}
+
+{% block content %}
+<style>
+.pay-type{display:inline-block;padding:.2rem .6rem;border-radius:8px;font-size:.7rem;font-weight:700}
+.pt-on_time  {background:rgba(62,207,142,.12);color:#3ecf8e}
+.pt-grace    {background:rgba(245,158,11,.12);color:#f59e0b}
+.pt-late     {background:rgba(249,115,22,.12);color:#f97316}
+.pt-very_late{background:rgba(239,68,68,.1);color:#ef4444}
+.timeline{position:relative;padding-left:2rem}
+.timeline::before{content:'';position:absolute;left:.7rem;top:0;bottom:0;width:2px;background:var(--border)}
+.tl-item{position:relative;margin-bottom:1.25rem}
+.tl-dot{position:absolute;left:-1.6rem;top:.4rem;width:14px;height:14px;border-radius:50%;border:2px solid var(--border);background:var(--surface)}
+.tl-dot.ok  {border-color:#3ecf8e;background:rgba(62,207,142,.15)}
+.tl-dot.warn{border-color:#f59e0b;background:rgba(245,158,11,.15)}
+.tl-dot.bad {border-color:#f97316;background:rgba(249,115,22,.15)}
+.tl-dot.ugly{border-color:#ef4444;background:rgba(239,68,68,.12)}
+</style>
+
+<div style="max-width:900px;margin:0 auto">
+
+  <!-- Header -->
+  <div class="page-header fade-up" style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);margin-bottom:.25rem">
+        <a href="/dashboard" style="color:var(--muted)">Dashboard</a> / Repayment History
+      </div>
+      <h1 style="margin-bottom:.25rem">Repayment History</h1>
+      <p>
+        {% if is_lender %}{{ loan.borrower_name }}'s payments{% else %}Your payments{% endif %}
+        for &#8377;{{ "{:,.0f}".format(loan.principal) }} loan
+        {% if loan.status == 'completed' %}<span style="color:var(--green);font-weight:600">&nbsp;&#10003; Fully Repaid</span>{% endif %}
+      </p>
+    </div>
+    <div style="text-align:right">
+      <a href="/loan/{{ loan.id }}" class="btn btn-ghost btn-sm">&#8592; Back to Loan</a>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 280px;gap:1.25rem;align-items:start">
+  <div>
+
+  <!-- Payment timeline -->
+  <div class="card fade-up">
+    <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:1.25rem">
+      Payment Timeline
+    </div>
+
+    {% if payments %}
+    <div class="timeline">
+      {% for p in payments %}
+      {% set dot = 'ok' if p.payment_type=='on_time' else 'warn' if p.payment_type=='grace' else 'bad' if p.payment_type=='late' else 'ugly' %}
+      <div class="tl-item">
+        <div class="tl-dot {{ dot }}"></div>
+        <div style="background:var(--surface2);border-radius:10px;padding:.875rem 1rem">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.4rem">
+            <div style="display:flex;align-items:center;gap:.5rem">
+              <span class="pay-type pt-{{ p.payment_type }}">
+                {% if p.payment_type=='on_time' %}&#127809; On Time
+                {% elif p.payment_type=='grace' %}&#128336; Grace
+                {% elif p.payment_type=='late' %}&#9201; Late
+                {% else %}&#128308; Very Late{% endif %}
+              </span>
+              {% if p.days_late > 0 %}
+              <span style="font-size:.72rem;color:#f97316">{{ p.days_late }} days late</span>
+              {% endif %}
+            </div>
+            <div style="font-family:'Playfair Display',serif;font-size:1.1rem;color:var(--gold)">
+              &#8377;{{ "{:,.0f}".format(p.amount) }}
+            </div>
+          </div>
+          <div style="display:flex;gap:1.5rem;font-size:.75rem;color:var(--muted)">
+            <span>&#128197; Due: {{ p.due_date }}</span>
+            <span>&#9989; Paid: {{ p.paid_date }}</span>
+          </div>
+          {% if p.payment_type == 'on_time' %}
+          <div style="margin-top:.4rem;font-size:.72rem;color:#3ecf8e">
+            &#8593; Limit +4% &nbsp;&bull;&nbsp; Score +8
+          </div>
+          {% elif p.payment_type == 'grace' %}
+          <div style="margin-top:.4rem;font-size:.72rem;color:#f59e0b">
+            &#8594; Limit +1% &nbsp;&bull;&nbsp; Score unchanged
+          </div>
+          {% elif p.payment_type == 'late' %}
+          <div style="margin-top:.4rem;font-size:.72rem;color:#f97316">
+            &#8595; Limit &minus;8% &nbsp;&bull;&nbsp; Score &minus;12
+          </div>
+          {% else %}
+          <div style="margin-top:.4rem;font-size:.72rem;color:#ef4444">
+            &#8595; Limit &minus;20% &nbsp;&bull;&nbsp; Score &minus;25
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% else %}
+    <div style="text-align:center;padding:2rem;color:var(--muted)">
+      <div style="font-size:2rem;margin-bottom:.5rem">&#128197;</div>
+      <div>No payments recorded yet</div>
+      {% if not is_lender %}
+      <div style="font-size:.8rem;margin-top:.5rem">
+        Next EMI due: <strong>{{ loan.next_due_date }}</strong>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  </div>
+
+  <!-- RIGHT: Score card + summary -->
+  <div>
+
+    <!-- Credit limit card for this pair -->
+    {% if limit_data %}
+    {% set sc = limit_data.repayment_score %}
+    {% set sc_color = limit_data.score_color %}
+    <div class="card fade-up d1" style="margin-bottom:1.25rem;border-top:3px solid {{ sc_color }};text-align:center;padding:1.25rem">
+      <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.75rem">
+        Repayment Score
+      </div>
+
+      <!-- Ring -->
+      <div style="position:relative;width:80px;height:80px;margin:0 auto .75rem">
+        <svg viewBox="0 0 80 80" width="80" height="80" style="transform:rotate(-90deg)">
+          <circle cx="40" cy="40" r="32" fill="none" stroke="var(--surface2)" stroke-width="7"/>
+          <circle cx="40" cy="40" r="32" fill="none" stroke="{{ sc_color }}" stroke-width="7"
+                  stroke-dasharray="{{ (sc / 100 * 201.1) | round(1) }} 201.1"
+                  stroke-linecap="round"/>
+        </svg>
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1">
+          <div style="font-weight:800;font-size:1.3rem;color:{{ sc_color }}">{{ sc }}</div>
+          <div style="font-size:.58rem;color:var(--muted)">/100</div>
+        </div>
+      </div>
+
+      <div style="padding:.3rem .875rem;border-radius:20px;background:{{ sc_color }}18;color:{{ sc_color }};font-weight:700;font-size:.82rem;display:inline-block;margin-bottom:1rem">
+        {{ limit_data.score_label }}
+      </div>
+
+      <div style="background:var(--surface2);border-radius:10px;padding:.875rem;text-align:left">
+        <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:.6rem">
+          {% if is_lender %}Borrower's{% else %}Your{% endif %} Limit with This Lender
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:.3rem">
+          <span style="color:var(--muted)">Approved Limit</span>
+          <span style="font-weight:700">&#8377;{{ "{:,.0f}".format(limit_data.approved_limit) }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:.3rem">
+          <span style="color:var(--muted)">Currently Used</span>
+          <span style="font-weight:700;color:var(--amber)">&#8377;{{ "{:,.0f}".format(limit_data.used_limit) }}</span>
+        </div>
+        <div style="height:6px;background:var(--surface);border-radius:3px;overflow:hidden;margin:.5rem 0">
+          {% set upct = (limit_data.used_limit / limit_data.approved_limit * 100) | int if limit_data.approved_limit > 0 else 0 %}
+          <div style="height:100%;width:{{ [upct,100]|min }}%;background:var(--green);border-radius:3px"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:.8rem;padding-top:.3rem;border-top:1px solid var(--border)">
+          <span style="color:var(--muted)">Available</span>
+          <span style="font-weight:700;color:var(--gold)">&#8377;{{ "{:,.0f}".format(limit_data.available_limit) }}</span>
+        </div>
+      </div>
+
+      <div style="margin-top:.875rem;font-size:.75rem;color:var(--muted);text-align:left">
+        Multiplier: <strong style="color:{% if limit_data.multiplier >= 1.1 %}var(--green){% elif limit_data.multiplier >= 0.9 %}var(--amber){% else %}#ef4444{% endif %}">
+          {{ "{:.2f}".format(limit_data.multiplier) }}&times;</strong>
+        &nbsp;&bull;&nbsp; {{ limit_data.total_payments }} total payments
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Quick stats -->
+    <div class="card fade-up d2" style="padding:1rem">
+      <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.75rem">
+        Loan Stats
+      </div>
+      {% set completed_emis = payments | length %}
+      {% set total_emis = loan.tenure_months %}
+      <div style="display:flex;flex-direction:column;gap:.5rem;font-size:.82rem">
+        <div style="display:flex;justify-content:space-between">
+          <span style="color:var(--muted)">EMIs Paid</span>
+          <span style="font-weight:700">{{ completed_emis }} / {{ total_emis }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between">
+          <span style="color:var(--muted)">Outstanding</span>
+          <span style="font-weight:700;color:var(--amber)">&#8377;{{ "{:,.0f}".format(loan.outstanding_balance) }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between">
+          <span style="color:var(--muted)">Interest Rate</span>
+          <span style="font-weight:700">{{ loan.interest_rate }}%</span>
+        </div>
+        <div style="display:flex;justify-content:space-between">
+          <span style="color:var(--muted)">Loan Status</span>
+          <span style="font-weight:700;color:{% if loan.status=='completed' %}var(--green){% elif loan.status=='active' %}var(--gold){% else %}var(--muted){% endif %}">
+            {{ loan.status | title }}
+          </span>
+        </div>
+        {% if not is_lender and loan.status == 'active' %}
+        <div style="padding-top:.5rem;border-top:1px solid var(--border)">
+          <div style="font-size:.72rem;color:var(--muted);margin-bottom:.35rem">Next EMI Due</div>
+          <div style="font-weight:700;color:var(--gold)">{{ loan.next_due_date }}</div>
+          <div style="font-size:.7rem;color:var(--muted)">&#8377;{{ "{:,.0f}".format(loan.emi_amount) }} per month</div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+  </div>
+</div>
+{% endblock %}

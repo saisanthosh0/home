@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+{% block title %}Borrower Dashboard{% endblock %}
+{% block content %}
+{% set label, color = credit_label(user.credit_score) %}
+<div class="page-header fade-up">
+  <h1>Hello, {{ user.name.split()[0] }} 👋</h1>
+  <p>Your borrowing overview</p>
+</div>
+
+{% if pending_reviews %}
+<div class="alert fade-up" style="border-color:var(--gold);background:rgba(201,168,76,.08);flex-direction:column;align-items:flex-start;gap:.625rem;margin-bottom:1.5rem">
+  <div style="font-weight:600;font-size:.95rem;color:var(--gold)">📋 {{ pending_reviews|length }} loan application(s) under lender review</div>
+  {% for l in pending_reviews %}
+  <div style="display:flex;align-items:center;justify-content:space-between;width:100%;background:rgba(0,0,0,.2);border-radius:8px;padding:.625rem .875rem">
+    <div style="font-size:.875rem"><strong>{{ l.lender_name }}</strong> is reviewing your documents for a <strong style="color:var(--gold)">₹{{ "{:,.0f}".format(l.principal) }}</strong> loan</div>
+    <a href="/loan/{{ l.id }}/review" class="btn btn-ghost btn-sm">Join Video KYC →</a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if pending_disbursements %}
+<div class="alert alert-info fade-up" style="flex-direction:column;align-items:flex-start;gap:.625rem;margin-bottom:1.5rem">
+  <div style="font-weight:600;font-size:.95rem">⏳ {{ pending_disbursements|length }} loan(s) awaiting bank transfer</div>
+  {% for l in pending_disbursements %}
+  <div style="display:flex;align-items:center;justify-content:space-between;width:100%;background:rgba(0,0,0,.2);border-radius:8px;padding:.625rem .875rem">
+    <div style="font-size:.875rem">Waiting for <strong>{{ l.lender_name }}</strong> to send <strong style="color:var(--green)">₹{{ "{:,.0f}".format(l.principal) }}</strong> to your UPI</div>
+    <a href="/loan/{{ l.id }}/disburse" class="btn btn-ghost btn-sm">View Status →</a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid fade-up d1" style="margin-bottom:1.5rem">
+  <div class="stat-card" style="border-top-color:{{ color }}">
+    <div class="stat-label">CIBIL Score</div>
+    <div class="stat-value" style="color:{{ color }}">{{ user.credit_score if user.credit_score else '—' }}</div>
+    <div class="stat-sub">{% if user.credit_score %}{{ label }}{% else %}<a href="/cibil">Fetch via PAN →</a>{% endif %}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Loans</div>
+    <div class="stat-value">{{ my_loans|selectattr('status','eq','active')|list|length }}</div>
+    <div class="stat-sub">{{ my_loans|length }} total</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">KYC Status</div>
+    <div class="stat-value" style="font-size:1.4rem">
+      {% if user.is_verified %}<span style="color:var(--green)">✓ Verified</span>
+      {% else %}<span style="color:var(--amber)">Pending</span>{% endif %}
+    </div>
+    <div class="stat-sub">{{ kyc_docs|length }} document(s)</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Outstanding</div>
+    <div class="stat-value" style="font-size:1.4rem;color:var(--amber)">
+      ₹{{ "{:,.0f}".format(my_loans|selectattr('status','eq','active')|sum(attribute='outstanding_balance')) }}
+    </div>
+    <div class="stat-sub">Total balance due</div>
+  </div>
+</div>
+
+<!-- ── Trust & Verification Checklist ── -->
+{% set checks_done = [user.is_verified, user.credit_score, user.bank_stmt_verified, user.employment_verified, user.video_kyc_verified]|select|list|length %}
+<div class="card fade-up" style="margin-bottom:1.5rem;border-color:{% if checks_done == 5 %}rgba(62,207,142,.3){% elif checks_done >= 3 %}rgba(201,168,76,.3){% else %}rgba(239,68,68,.2){% endif %}">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+    <div>
+      <div style="font-weight:700;font-size:1rem">Verification Checklist</div>
+      <div style="font-size:.78rem;color:var(--muted)">All 5 required to accept loan offers</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-family:'Playfair Display',serif;font-size:1.8rem;color:{% if checks_done==5 %}var(--green){% elif checks_done>=3 %}var(--gold){% else %}var(--red){% endif %}">{{ checks_done }}/5</div>
+      <div style="font-size:.7rem;color:var(--muted)">complete</div>
+    </div>
+  </div>
+  <!-- Progress bar -->
+  <div style="height:6px;background:var(--border);border-radius:3px;margin-bottom:1.25rem;overflow:hidden">
+    <div style="height:100%;width:{{ (checks_done/5*100)|int }}%;background:{% if checks_done==5 %}var(--green){% elif checks_done>=3 %}var(--gold){% else %}var(--red){% endif %};border-radius:3px;transition:width .4s"></div>
+  </div>
+  <!-- Individual checks -->
+  <div style="display:grid;gap:.5rem">
+    {% for item in [
+      (user.is_verified,      '🪪', 'KYC Document',       'Aadhaar / PAN verified',          '/kyc'),
+      (user.credit_score,     '📊', 'CIBIL Score',        'Credit history checked via PAN',  '/cibil'),
+      (user.bank_stmt_verified,'🏦','Bank Statement',     '6 months income & balance',       '/bank-statement'),
+      (user.employment_verified,'💼','Employment',        'Salary slip verified',             '/employment'),
+      (user.video_kyc_verified, '🎥','Video KYC',        'Live face verification',           '/video-kyc'),
+    ] %}
+    <div style="display:flex;align-items:center;gap:.875rem;padding:.625rem .875rem;background:var(--surface2);border-radius:8px;border-left:3px solid {% if item[0] %}var(--green){% else %}var(--border){% endif %}">
+      <div style="font-size:1.1rem;width:24px;text-align:center">{{ item[1] }}</div>
+      <div style="flex:1">
+        <div style="font-size:.83rem;font-weight:600">{{ item[2] }}</div>
+        <div style="font-size:.72rem;color:var(--muted)">{{ item[3] }}</div>
+      </div>
+      {% if item[0] %}
+      <div style="color:var(--green);font-weight:700;font-size:.9rem">✓ Done</div>
+      {% else %}
+      <a href="{{ item[4] }}" class="btn btn-ghost btn-sm" style="white-space:nowrap">Complete →</a>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if user.monthly_income %}
+  <!-- DTI Meter -->
+  <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--border)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
+      <div style="font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Debt-to-Income Ratio</div>
+      <div id="dti-value" style="font-size:.85rem;font-weight:700">Calculating…</div>
+    </div>
+    <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden">
+      <div id="dti-bar" style="height:100%;width:0%;border-radius:4px;transition:width .5s"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:.68rem;color:var(--dim);margin-top:.25rem">
+      <span>0%</span><span style="color:var(--green)">Safe &lt;50%</span><span>100%</span>
+    </div>
+    <div id="dti-note" style="font-size:.75rem;color:var(--muted);margin-top:.4rem"></div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid-2 fade-up d2">
+  <!-- CIBIL Score Card -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">CIBIL Score</span>
+      <a href="/cibil" class="btn btn-outline btn-sm">{% if user.credit_score %}Refresh{% else %}Fetch Score{% endif %}</a>
+    </div>
+    {% if user.credit_score and user.credit_score > 0 %}
+    <div style="text-align:center;padding:1rem">
+      <div style="font-family:'Playfair Display',serif;font-size:3.5rem;color:{{ color }};line-height:1">{{ user.credit_score }}</div>
+      <div style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:.5rem 0">{{ label }}</div>
+      <div class="progress-bar" style="margin:.75rem 0">
+        <div class="progress-fill" style="width:{{ ((user.credit_score-300)/600*100)|int }}%"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--dim)">
+        <span>300</span><span>500</span><span>700</span><span>900</span>
+      </div>
+      {% if user.pan_number %}
+      <div style="margin-top:.75rem;font-size:.72rem;color:var(--dim);font-family:'JetBrains Mono',monospace">PAN: {{ user.pan_number[:3] }}XXXXXXX</div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:1.5rem">
+      <div class="empty-icon">📊</div>
+      <h3>No CIBIL score yet</h3>
+      <p>Enter your PAN number to fetch your credit score from TransUnion CIBIL</p>
+      <a href="/cibil" class="btn btn-primary btn-sm" style="margin-top:.75rem">Fetch CIBIL Score</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- KYC Documents Card -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">KYC Documents</span>
+      <a href="/kyc" class="btn btn-outline btn-sm">Upload</a>
+    </div>
+    {% if kyc_docs %}
+    <div style="display:flex;flex-direction:column;gap:.75rem">
+      {% for doc in kyc_docs %}
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.875rem;background:var(--surface2);border-radius:8px">
+        <div>
+          <div style="font-size:.85rem;font-weight:600">{{ doc.doc_type }}</div>
+          <div style="font-size:.75rem;color:var(--muted)">{{ doc.uploaded_at[:10] }}</div>
+        </div>
+        <span class="pill pill-{{ doc.status }}">{{ doc.status }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:1.5rem">
+      <div class="empty-icon">🪪</div>
+      <h3>No documents uploaded</h3>
+      <p>Upload your Aadhaar, PAN, or other government ID</p>
+      <a href="/kyc" class="btn btn-primary btn-sm" style="margin-top:.75rem">Upload Now</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- My Loans -->
+<div class="card fade-up d3" style="margin-top:1.5rem">
+  <div class="card-header">
+    <span class="card-title">My Loans</span>
+    <a href="/transactions" class="btn btn-ghost btn-sm">All Transactions</a>
+  </div>
+  {% if my_loans %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Lender</th><th>Principal</th><th>Rate</th><th>EMI</th><th>Balance</th><th>Next Due</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for l in my_loans %}
+      <tr>
+        <td>{{ l.lender_name }}</td>
+        <td class="mono">₹{{ "{:,.0f}".format(l.principal) }}</td>
+        <td>{{ l.interest_rate }}%</td>
+        <td class="mono">₹{{ "{:,.0f}".format(l.emi_amount) }}</td>
+        <td class="mono" style="color:var(--amber)">₹{{ "{:,.0f}".format(l.outstanding_balance) }}</td>
+        <td style="font-size:.82rem">{{ l.next_due_date }}</td>
+        <td><span class="pill pill-{{ l.status }}">{{ l.status }}</span></td>
+        <td style="display:flex;gap:.4rem">
+          {% if l.status == 'active' %}
+          <button class="btn btn-green btn-sm" onclick="payEMI('{{ l.id }}',{{ l.emi_amount }})">Pay EMI</button>
+          {% endif %}
+          <a href="/loan/{{ l.id }}" class="btn btn-ghost btn-sm">View</a>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">💰</div>
+    <h3>No loans yet</h3>
+    <p>Browse the marketplace to find a loan</p>
+    <a href="/marketplace" class="btn btn-primary btn-sm" style="margin-top:.75rem">Browse Marketplace</a>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Credit Limit Section -->
+<div id="creditLimitSection" style="display:none">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+    <h2 style="font-size:1.1rem;margin:0">&#127881; Pre-Approved Credit Limits</h2>
+    <a href="/credit-limit" class="btn btn-ghost btn-sm">Full Report →</a>
+  </div>
+  <div id="limitCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem"></div>
+</div>
+{% endblock %}
+
+{% block js %}
+{% if not razorpay_demo %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% endif %}
+<script>
+function payEMI(lid, emi) {
+  if (!confirm(`Pay EMI of ₹${emi.toLocaleString('en-IN',{minimumFractionDigits:2})}?`)) return;
+
+  fetch(`/loan/${lid}/repay-init`, {method:'POST'})
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) { showToast('❌ '+data.error,'error'); return; }
+
+      if (data.demo_mode) {
+        fetch(`/loan/${lid}/repay-confirm`,{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({demo_mode:true})
+        }).then(r=>r.json()).then(d=>{
+          if(d.success){showToast(`✅ EMI paid! Balance: ₹${d.new_balance.toLocaleString('en-IN',{minimumFractionDigits:2})}`,'success');setTimeout(()=>location.reload(),1600)}
+          else showToast('❌ '+(d.error||'Failed'),'error');
+        });
+        return;
+      }
+
+      new Razorpay({
+        key: '{{ razorpay_key }}',
+        amount: data.amount, currency: 'INR',
+        name: 'LendBridge', description: 'EMI Repayment',
+        order_id: data.order_id,
+        prefill: {name: data.name, email: data.email, contact: data.phone},
+        theme: {color:'#3ecf8e'},
+        handler: function(res) {
+          fetch(`/loan/${lid}/repay-confirm`,{
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+              demo_mode:false,
+              razorpay_order_id:   res.razorpay_order_id,
+              razorpay_payment_id: res.razorpay_payment_id,
+              razorpay_signature:  res.razorpay_signature
+            })
+          }).then(r=>r.json()).then(d=>{
+            if(d.success){showToast(`✅ EMI paid! Balance: ₹${d.new_balance.toLocaleString('en-IN',{minimumFractionDigits:2})}`,'success');setTimeout(()=>location.reload(),1600)}
+            else showToast('❌ '+(d.error||'Failed'),'error');
+          });
+        }
+      }).open();
+    })
+    .catch(e => showToast('Network error: '+e.message,'error'));
+}
+
+// DTI meter
+(function() {
+  var bar = document.getElementById('dti-bar');
+  var val = document.getElementById('dti-value');
+  var note = document.getElementById('dti-note');
+  if (!bar) return;
+  fetch('/api/dti-check')
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var pct = Math.min(d.dti_percent, 100);
+      bar.style.width  = pct + '%';
+      bar.style.background = pct <= 30 ? 'var(--green)' : pct <= 50 ? 'var(--gold)' : 'var(--red)';
+      val.textContent  = d.dti_percent + '%';
+      val.style.color  = pct <= 30 ? 'var(--green)' : pct <= 50 ? 'var(--gold)' : 'var(--red)';
+      note.textContent = d.reason;
+    }).catch(function(){});
+})();
+
+// Credit Limit Cards
+(function() {
+  fetch('/api/credit-limit/all')
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var limits = d.limits || [];
+      if (!limits.length) return;
+      var sec = document.getElementById('creditLimitSection');
+      var container = document.getElementById('limitCards');
+      sec.style.display = 'block';
+      limits.forEach(function(lim) {
+        var avail = lim.available_limit;
+        var approved = lim.approved_limit;
+        var used = lim.used_limit;
+        var pct = approved > 0 ? Math.round((used/approved)*100) : 0;
+        var sc = lim.repayment_score;
+        var sColor = sc >= 80 ? '#3ecf8e' : sc >= 65 ? '#22d3ee' : sc >= 50 ? '#f59e0b' : sc >= 35 ? '#f97316' : '#ef4444';
+        var mult = lim.multiplier || 1;
+        var multColor = mult >= 1.1 ? '#3ecf8e' : mult >= 0.9 ? '#f59e0b' : '#ef4444';
+
+        var html = '<div class="card" style="padding:1.25rem;border-top:3px solid '+sColor+'">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">' +
+            '<div>' +
+              '<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.2rem">Pre-approved with</div>' +
+              '<div style="font-weight:700;font-size:1rem">' + lim.lender_name + '</div>' +
+            '</div>' +
+            '<div style="text-align:right">' +
+              '<div style="font-size:.65rem;color:var(--muted)">Repayment Score</div>' +
+              '<div style="font-weight:800;font-size:1.4rem;color:'+sColor+';line-height:1">' + sc + '</div>' +
+              '<div style="font-size:.65rem;color:'+sColor+'">' + (lim.score_label||'') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-bottom:.875rem">' +
+            '<div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-bottom:.35rem">' +
+              '<span>Used: &#8377;' + used.toLocaleString('en-IN') + '</span>' +
+              '<span>Limit: &#8377;' + approved.toLocaleString('en-IN') + '</span>' +
+            '</div>' +
+            '<div style="height:8px;background:var(--surface2);border-radius:4px;overflow:hidden">' +
+              '<div style="height:100%;width:'+pct+'%;background:'+sColor+';border-radius:4px;transition:width .6s"></div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between">' +
+            '<div>' +
+              '<div style="font-size:.68rem;color:var(--muted)">Available Now</div>' +
+              '<div style="font-family:\'Playfair Display\',serif;font-size:1.5rem;color:var(--gold)">&#8377;' + avail.toLocaleString('en-IN') + '</div>' +
+            '</div>' +
+            '<div style="text-align:right">' +
+              '<div style="font-size:.68rem;color:var(--muted)">Limit Multiplier</div>' +
+              '<div style="font-weight:700;font-size:.95rem;color:'+multColor+'">' + mult.toFixed(2) + '&#215;</div>' +
+              '<div style="font-size:.65rem;color:var(--dim)">' + lim.on_time + ' on-time &middot; ' + (lim.late + lim.very_late) + ' late</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-top:.875rem;padding-top:.75rem;border-top:1px solid var(--border);display:flex;gap:.5rem">' +
+            '<a href="/credit-limit" class="btn btn-ghost btn-sm" style="flex:1;justify-content:center">Details</a>' +
+          '</div>' +
+        '</div>';
+        container.insertAdjacentHTML('beforeend', html);
+      });
+    }).catch(function(){});
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}ML Risk Predictor — LendBridge{% endblock %}
+{% block content %}
+<style>
+.predict-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.5rem}
+.field-group{display:flex;flex-direction:column;gap:.4rem}
+.field-label{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.field-input{padding:.7rem .875rem;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;width:100%;box-sizing:border-box;transition:border-color .15s}
+.field-input:focus{outline:none;border-color:var(--gold)}
+.field-hint{font-size:.7rem;color:var(--dim)}
+
+.result-card{border-radius:16px;padding:2rem;text-align:center;border:1px solid var(--border);background:var(--surface2)}
+.prob-ring{width:140px;height:140px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1.25rem;position:relative;font-size:2rem;font-weight:800;border:6px solid}
+.risk-badge{display:inline-block;padding:.4rem 1.2rem;border-radius:20px;font-weight:700;font-size:.9rem;margin-bottom:1rem}
+.insight-row{display:flex;align-items:center;justify-content:space-between;padding:.65rem .875rem;background:var(--surface);border-radius:8px;margin-bottom:.5rem;font-size:.83rem}
+.insight-key{color:var(--muted)}
+.insight-val{font-weight:600;color:var(--text)}
+.fraud-warn{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:10px;padding:.875rem 1rem;font-size:.83rem;color:#f87171;margin-top:.75rem;display:flex;align-items:center;gap:.6rem}
+.rate-suggest{background:rgba(74,158,255,.08);border:1px solid rgba(74,158,255,.2);border-radius:10px;padding:.875rem 1rem;font-size:.83rem;color:var(--blue);margin-top:.75rem}
+
+/* Range slider styling */
+input[type=range]{-webkit-appearance:none;width:100%;height:6px;border-radius:3px;background:var(--surface2);border:1px solid var(--border);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--gold);cursor:pointer;border:2px solid var(--surface)}
+</style>
+
+<div style="max-width:800px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>🔮 Live ML Risk Predictor</h1>
+    <p>Enter any borrower profile and see what all three ML models predict — default probability, suggested interest rate, and fraud flag.</p>
+  </div>
+
+  {% if not ml_available %}
+  <div class="card fade-up" style="border-color:var(--red);text-align:center;padding:2rem">
+    <div style="font-size:2rem;margin-bottom:.5rem">⚠️</div>
+    <div style="font-weight:600">ML Models Not Loaded</div>
+    <div style="font-size:.85rem;color:var(--muted);margin-top:.5rem">Run <code>python3 ml_train.py</code> in the project folder to train and save models.</div>
+  </div>
+  {% else %}
+
+  <div class="grid-2 fade-up d1" style="gap:1.5rem;align-items:start">
+
+    <!-- LEFT: Input form -->
+    <div>
+      <div class="card">
+        <div style="font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:1.25rem">Borrower Profile</div>
+
+        <form method="POST" id="predictForm">
+
+          <div style="margin-bottom:1.1rem">
+            <div class="field-label">Credit Score <span id="cs_val" style="color:var(--gold)">700</span></div>
+            <input type="range" name="credit_score" id="cs_range" min="300" max="900" value="{{ request.form.get('credit_score',700) }}"
+                   oninput="document.getElementById('cs_val').textContent=this.value;updatePreview()">
+            <div style="display:flex;justify-content:space-between;font-size:.68rem;color:var(--dim);margin-top:.2rem"><span>300 (Poor)</span><span>900 (Excellent)</span></div>
+          </div>
+
+          <div class="predict-grid">
+            <div class="field-group">
+              <div class="field-label">Monthly Income (₹)</div>
+              <input class="field-input" type="number" name="monthly_income" value="{{ request.form.get('monthly_income','50000') }}"
+                     min="5000" max="500000" step="1000" oninput="updatePreview()">
+              <div class="field-hint">After-tax take-home pay</div>
+            </div>
+            <div class="field-group">
+              <div class="field-label">Loan Amount (₹)</div>
+              <input class="field-input" type="number" name="loan_amount" value="{{ request.form.get('loan_amount','100000') }}"
+                     min="10000" max="1000000" step="5000" oninput="updatePreview()">
+            </div>
+            <div class="field-group">
+              <div class="field-label">Interest Rate (%)</div>
+              <input class="field-input" type="number" name="interest_rate" value="{{ request.form.get('interest_rate','12') }}"
+                     min="6" max="30" step="0.5" oninput="updatePreview()">
+            </div>
+            <div class="field-group">
+              <div class="field-label">Tenure (Months)</div>
+              <select class="field-input" name="tenure_months" onchange="updatePreview()">
+                {% for t in [6,12,18,24,36,48,60] %}
+                <option value="{{ t }}" {% if request.form.get('tenure_months','12')|int == t %}selected{% endif %}>{{ t }} months</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <!-- Quick presets -->
+          <div style="font-size:.72rem;color:var(--muted);margin-bottom:.5rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em">Quick Presets</div>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.25rem">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="setPreset(800,80000,200000,12,10)">✅ Low Risk</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="setPreset(680,45000,150000,24,15)">⚡ Medium Risk</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="setPreset(530,20000,200000,36,18)">🔴 High Risk</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="setPreset(450,12000,500000,60,22)">💀 Very High</button>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:.875rem">
+            🔮 Run ML Prediction
+          </button>
+        </form>
+      </div>
+
+      <!-- How it works -->
+      <div style="padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:1rem">
+        <strong style="color:var(--text)">How it works</strong><br>
+        Your inputs are fed into three scikit-learn models trained on 640 synthetic borrower records.
+        The <strong style="color:var(--text)">Random Forest</strong> (200 trees, ROC-AUC 0.747) predicts default probability.
+        <strong style="color:var(--text)">Linear Regression</strong> (R²=0.927) recommends the optimal rate.
+        <strong style="color:var(--text)">Isolation Forest</strong> flags unusual profiles.
+      </div>
+    </div>
+
+    <!-- RIGHT: Result -->
+    <div id="resultPanel">
+      {% if result %}
+      {% set prob = result.default_prob %}
+      {% set color = result.risk_color %}
+
+      <div class="result-card" style="border-color:{{ color }}20">
+
+        <!-- Probability ring -->
+        <div class="prob-ring" style="border-color:{{ color }};color:{{ color }}">
+          {{ prob }}%
+        </div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:-.5rem;margin-bottom:1rem">Default Probability</div>
+
+        <!-- Risk badge -->
+        <div class="risk-badge" style="background:{{ color }}20;color:{{ color }}">
+          {{ result.risk_label }} Risk
+        </div>
+
+        {% if result.is_anomaly %}
+        <div class="fraud-warn">
+          ⚠️ <strong>Isolation Forest Alert:</strong> This borrower profile is statistically unusual — possible data manipulation or fraud.
+        </div>
+        {% endif %}
+
+        {% if result.suggested_rate %}
+        <div class="rate-suggest">
+          📈 <strong>Rate Recommendation:</strong> {{ result.suggested_rate }}% per annum based on this risk profile.
+          {% if result.suggested_rate > request.form.get('interest_rate','12')|float %}
+          Lender's rate ({{ request.form.get('interest_rate') }}%) is <em>below</em> recommended — higher risk than priced.
+          {% else %}
+          Lender's rate is fair for this risk level.
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Input summary -->
+        <div style="margin-top:1.25rem;text-align:left">
+          <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.75rem">Input Summary</div>
+          {% for k, v in result.input.items() %}
+          <div class="insight-row">
+            <span class="insight-key">{{ k }}</span>
+            <span class="insight-val">{{ v }}</span>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- Risk interpretation -->
+        <div style="margin-top:1.25rem;padding:1rem;background:var(--surface);border-radius:10px;text-align:left;font-size:.8rem;color:var(--muted);line-height:1.7">
+          <strong style="color:var(--text)">Interpretation:</strong><br>
+          {% if prob < 15 %}
+          Strong borrower profile. High credit score, manageable DTI, and stable income pattern suggest very low default risk. Suitable for competitive rates.
+          {% elif prob < 30 %}
+          Acceptable risk. Minor concerns — monitor DTI and payment behaviour. Standard interest rates apply.
+          {% elif prob < 50 %}
+          Elevated risk. Recommend higher interest rate and shorter tenure. Lender should assess carefully before disbursing.
+          {% else %}
+          High default risk. Credit score or income-to-loan ratio is unfavourable. Consider rejecting or requiring additional collateral.
+          {% endif %}
+        </div>
+
+        <a href="/ml/predict-form" class="btn btn-ghost btn-sm" style="margin-top:1.25rem;display:inline-flex">← Try Another</a>
+        <a href="/ml/dashboard"    class="btn btn-ghost btn-sm" style="margin-top:1.25rem;margin-left:.5rem;display:inline-flex">📊 Model Stats</a>
+      </div>
+
+      {% else %}
+      <div style="text-align:center;padding:3rem 2rem;background:var(--surface2);border:1px dashed var(--border);border-radius:16px;color:var(--dim)">
+        <div style="font-size:3rem;margin-bottom:1rem">🤖</div>
+        <div style="font-weight:600;color:var(--muted)">Enter a borrower profile</div>
+        <div style="font-size:.8rem;margin-top:.4rem">The ML prediction will appear here</div>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+// Sync slider display
+document.addEventListener('DOMContentLoaded', function() {
+  var cs = document.getElementById('cs_range');
+  if (cs) document.getElementById('cs_val').textContent = cs.value;
+});
+
+function setPreset(cs, income, amount, tenure, rate) {
+  document.getElementById('cs_range').value = cs;
+  document.getElementById('cs_val').textContent = cs;
+  document.querySelector('[name=monthly_income]').value = income;
+  document.querySelector('[name=loan_amount]').value    = amount;
+  document.querySelector('[name=tenure_months]').value  = tenure;
+  document.querySelector('[name=interest_rate]').value  = rate;
+}
+
+function updatePreview() {
+  // Live EMI preview
+  var income  = parseFloat(document.querySelector('[name=monthly_income]')?.value || 50000);
+  var amount  = parseFloat(document.querySelector('[name=loan_amount]')?.value    || 100000);
+  var rate    = parseFloat(document.querySelector('[name=interest_rate]')?.value  || 12);
+  var tenure  = parseInt(document.querySelector('[name=tenure_months]')?.value    || 12);
+  if (rate > 0) {
+    var r   = rate / 100 / 12;
+    var emi = amount * r * Math.pow(1+r, tenure) / (Math.pow(1+r, tenure) - 1);
+    var dti = income > 0 ? (emi / income * 100).toFixed(1) : '--';
+    var hint = document.getElementById('dti_hint');
+    if (hint) hint.textContent = 'EMI: ₹' + Math.round(emi).toLocaleString('en-IN') + ' | DTI: ' + dti + '%';
+  }
+}
+
+// Add DTI hint element
+document.addEventListener('DOMContentLoaded', function() {
+  var btn = document.querySelector('[type=submit]');
+  if (btn) {
+    var div = document.createElement('div');
+    div.id = 'dti_hint';
+    div.style.cssText = 'font-size:.75rem;color:var(--muted);text-align:center;margin-top:.5rem';
+    btn.parentNode.insertBefore(div, btn.nextSibling);
+    updatePreview();
+  }
+});
+</script>
+{% endblock %}

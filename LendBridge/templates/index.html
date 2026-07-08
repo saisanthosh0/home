@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}LendBridge — P2P Lending{% endblock %}
+{% block content %}
+<style>
+.hero{min-height:calc(100vh - 64px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:4rem 2rem}
+.hero h1{font-family:'Playfair Display',serif;font-size:clamp(2.2rem,6vw,4.5rem);line-height:1.1;margin-bottom:1.5rem}.hero h1 .g{color:var(--gold)}
+.hero p{font-size:1.05rem;color:var(--muted);max-width:540px;margin:0 auto 2.5rem;line-height:1.7}
+.cta{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}
+.hero-stats{display:flex;gap:3rem;justify-content:center;margin-top:4rem;flex-wrap:wrap}
+.hs-num{font-family:'Playfair Display',serif;font-size:2.2rem;color:var(--gold)}.hs-label{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:.2rem}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.25rem;margin-top:4rem}
+.feat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.75rem;transition:all .3s}.feat:hover{border-color:var(--gold-dim);transform:translateY(-2px)}
+.feat-icon{font-size:1.75rem;margin-bottom:1rem}.feat h3{font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:.5rem}.feat p{font-size:.875rem;color:var(--muted);line-height:1.6}
+</style>
+
+<div class="hero fade-up">
+  <div style="display:inline-flex;align-items:center;gap:.5rem;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.25);color:var(--gold);font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;padding:.4rem 1rem;border-radius:99px;margin-bottom:2rem">✦ Peer-to-Peer Lending Platform</div>
+  <h1>Where Capital Meets<br><span class="g">Opportunity</span></h1>
+  <p>LendBridge connects lenders and borrowers directly — transparent rates, smart verification, and automated EMI tracking. No banks, no middlemen.</p>
+  <div class="cta">
+    <a href="/signup?role=lender"   class="btn btn-primary"  style="font-size:1rem;padding:.875rem 2rem">Start Lending</a>
+    <a href="/signup?role=borrower" class="btn btn-outline" style="font-size:1rem;padding:.875rem 2rem">Get a Loan</a>
+  </div>
+  <div class="hero-stats">
+    <div><div class="hs-num">{{ stats.proposals }}</div><div class="hs-label">Open Proposals</div></div>
+    <div><div class="hs-num">{{ stats.loans }}</div><div class="hs-label">Active Loans</div></div>
+    <div><div class="hs-num">₹{{ "{:,.0f}".format(stats.disbursed) }}</div><div class="hs-label">Total Disbursed</div></div>
+    <div><div class="hs-num">{{ stats.users }}</div><div class="hs-label">Members</div></div>
+  </div>
+</div>
+
+<div class="features fade-up d1">
+  <div class="feat"><div class="feat-icon">📋</div><h3>Post Your Terms</h3><p>Lenders post proposals with their desired amount, rate, and tenure. Full control over lending criteria.</p></div>
+  <div class="feat"><div class="feat-icon">🔍</div><h3>Smart Matching</h3><p>Borrowers browse and filter proposals. Credit scoring ensures quality matches for both parties.</p></div>
+  <div class="feat"><div class="feat-icon">🛡️</div><h3>KYC Verified</h3><p>All borrowers undergo document verification before activating loans. Instant sandbox approval for testing.</p></div>
+  <div class="feat"><div class="feat-icon">⚡</div><h3>Auto EMI Tracking</h3><p>EMI schedules are automatically calculated and tracked. Pay directly from your dashboard.</p></div>
+</div>
+
+<div style="text-align:center;margin:4rem 0;padding:3rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)">
+  <h2 style="font-family:'Playfair Display',serif;font-size:2rem;margin-bottom:.75rem">Ready to get started?</h2>
+  <p style="color:var(--muted);margin-bottom:1.5rem">Join lenders and borrowers already on LendBridge.</p>
+  <a href="/signup" class="btn btn-primary" style="font-size:1rem;padding:.875rem 2.5rem">Create Free Account</a>
+</div>
+{% endblock %}

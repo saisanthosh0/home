@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}CIBIL Score — LendBridge{% endblock %}
+{% block content %}
+{% set label, color = credit_label(user.credit_score) %}
+<div style="max-width:660px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>CIBIL Score</h1>
+    <p>Enter your PAN number to fetch your credit score.</p>
+  </div>
+
+  <!-- Info Banner -->
+  <div class="alert alert-info fade-up" style="margin-bottom:1.5rem;align-items:flex-start;flex-direction:column;gap:.5rem">
+    <div style="font-weight:600;font-size:.9rem">ℹ️ About CIBIL Scores</div>
+    <div style="font-size:.82rem;line-height:1.6">
+      <strong>Real CIBIL API</strong> (TransUnion) requires a paid partnership (₹500+/report or enterprise license).
+      This platform uses a <strong>demo simulation</strong> based on your PAN for testing purposes.
+      In production, replace the <code>lookup_cibil()</code> function in <code>app.py</code> with the real TransUnion API.
+      <br><br>
+      To get your real CIBIL score, visit <strong>cibil.com</strong> or use apps like <strong>Paisabazaar, BankBazaar, or CRED</strong>.
+    </div>
+  </div>
+
+  <div class="card fade-up d1" style="margin-bottom:1.5rem">
+    <div class="card-header"><span class="card-title">Fetch CIBIL Score</span></div>
+    <form method="POST" id="panForm">
+      <div class="form-group">
+        <label>PAN Number *</label>
+        <input type="text" name="pan" id="panInput"
+               placeholder="e.g. ABCDE1234F"
+               maxlength="10"
+               value="{{ user.pan_number or '' }}"
+               oninput="validatePanLive(this)"
+               style="text-transform:uppercase;font-family:'JetBrains Mono',monospace;letter-spacing:.1em"
+               required>
+        <div id="panStatus" style="margin-top:.4rem;font-size:.78rem"></div>
+        <div style="font-size:.75rem;color:var(--dim);margin-top:.3rem">
+          Format: 5 letters + 4 digits + 1 letter (e.g. ABCDE1234F). 4th character 'P' = individual.
+        </div>
+      </div>
+      <div style="margin-bottom:1rem;padding:.875rem;background:var(--surface2);border-radius:8px;font-size:.82rem;color:var(--muted)">
+        🔒 Your PAN is used only to fetch your credit score. We do not share it with third parties.
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:.875rem" id="fetchBtn">
+        Fetch CIBIL Score
+      </button>
+    </form>
+  </div>
+
+  <!-- Result -->
+  {% if result %}
+  <div class="card fade-up" style="margin-bottom:1.5rem;border-color:
+    {% if result.source == 'no_score' %}rgba(245,158,11,.3)
+    {% elif result.source == 'demo' %}rgba(74,158,255,.3)
+    {% else %}rgba(245,101,101,.3){% endif %}">
+
+    {% if result.score and result.score > 0 %}
+    {% set slabel, scolor = credit_label(result.score) %}
+    <div style="text-align:center;padding:1.5rem 1rem">
+      <div style="font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">CIBIL Score</div>
+      <div style="font-family:'Playfair Display',serif;font-size:4.5rem;color:{{ scolor }};line-height:1">{{ result.score }}</div>
+      <div style="font-weight:700;font-size:1.1rem;color:{{ scolor }};margin-top:.4rem">{{ slabel }}</div>
+
+      <!-- Score bar -->
+      <div style="max-width:300px;margin:1.5rem auto 0">
+        <div class="progress-bar"><div class="progress-fill" style="width:{{ ((result.score-300)/600*100)|int }}%"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--dim);margin-top:.3rem">
+          <span>300</span><span>500</span><span>700</span><span>900</span>
+        </div>
+      </div>
+
+      <!-- Score breakdown -->
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;margin-top:1.5rem;text-align:center">
+        <div style="padding:.75rem;background:var(--surface2);border-radius:8px">
+          <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Bureau</div>
+          <div style="font-weight:600;margin-top:.25rem">TransUnion CIBIL</div>
+        </div>
+        <div style="padding:.75rem;background:var(--surface2);border-radius:8px">
+          <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Range</div>
+          <div style="font-weight:600;margin-top:.25rem">300 – 900</div>
+        </div>
+        <div style="padding:.75rem;background:var(--surface2);border-radius:8px">
+          <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">Mode</div>
+          <div style="font-weight:600;margin-top:.25rem;color:var(--amber)">
+            {% if result.source == 'demo' %}Demo{% else %}Live{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% else %}
+    <!-- No score -->
+    <div style="text-align:center;padding:1.5rem 1rem">
+      <div style="font-size:3rem;margin-bottom:.75rem">📊</div>
+      <div style="font-family:'Playfair Display',serif;font-size:1.4rem;margin-bottom:.75rem">No Credit History Found</div>
+      <div style="font-size:.875rem;color:var(--muted);line-height:1.6;max-width:400px;margin:0 auto">
+        PAN {{ result.pan[:3] }}XXXXXXX has no CIBIL score yet. This is common for first-time borrowers.
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Message -->
+    <div style="margin:0 -1.5rem -1.5rem;padding:1rem 1.5rem;background:var(--surface2);border-radius:0 0 var(--radius) var(--radius);font-size:.78rem;color:var(--muted);line-height:1.5">
+      {{ result.message }}
+    </div>
+  </div>
+
+  <!-- Tips -->
+  {% if result.score and result.score > 0 %}
+  <div class="card fade-up d2">
+    <div class="card-header"><span class="card-title">How to Improve Your Score</span></div>
+    <div style="display:flex;flex-direction:column;gap:.75rem">
+      {% set tips = [
+        ('⏰', 'Pay all EMIs and credit card bills on time', result.score >= 700),
+        ('📉', 'Keep credit utilization below 30%', result.score >= 680),
+        ('🕐', 'Maintain old credit accounts (history length matters)', result.score >= 750),
+        ('🚫', 'Avoid multiple loan applications in short time', result.score >= 720),
+        ('✅', 'Complete KYC verification on LendBridge', user.is_verified),
+      ] %}
+      {% for icon, tip, done in tips %}
+      <div style="display:flex;align-items:center;gap:.75rem;padding:.75rem;background:var(--surface2);border-radius:8px">
+        <span style="font-size:1.1rem">{{ icon }}</span>
+        <div style="flex:1;font-size:.85rem;{% if done %}text-decoration:line-through;color:var(--dim){% endif %}">{{ tip }}</div>
+        {% if done %}<span style="color:var(--green);font-size:1rem">✓</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <!-- Current score display if already fetched -->
+  {% if not result and user.credit_score and user.credit_score > 0 %}
+  {% set slabel, scolor = credit_label(user.credit_score) %}
+  <div class="card fade-up d2" style="text-align:center">
+    <div style="font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">Your Current CIBIL Score</div>
+    <div style="font-family:'Playfair Display',serif;font-size:3.5rem;color:{{ scolor }}">{{ user.credit_score }}</div>
+    <div style="color:{{ scolor }};font-weight:600;margin-top:.25rem">{{ slabel }}</div>
+    <div style="font-size:.8rem;color:var(--muted);margin-top:.75rem">PAN: {{ user.pan_number[:3] }}XXXXXXX</div>
+    <div style="font-size:.8rem;color:var(--dim);margin-top:.25rem">Re-submit PAN above to refresh your score</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block js %}
+<script>
+let panTimer;
+function validatePanLive(input) {
+  input.value = input.value.toUpperCase();
+  clearTimeout(panTimer);
+  const val = input.value.trim();
+  const status = document.getElementById('panStatus');
+  if (val.length < 10) {
+    status.innerHTML = `<span style="color:var(--dim)">${val.length}/10 characters</span>`;
+    return;
+  }
+  panTimer = setTimeout(() => {
+    fetch(`/api/check-pan?pan=${encodeURIComponent(val)}`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.valid) {
+          const color = d.is_individual ? 'var(--green)' : 'var(--red)';
+          const icon  = d.is_individual ? '✓' : '⚠';
+          status.innerHTML = `<span style="color:${color}">${icon} Valid PAN — Entity: ${d.entity}</span>`;
+          if (!d.is_individual) {
+            status.innerHTML += `<br><span style="color:var(--amber);font-size:.72rem">Only individual PANs are supported for CIBIL lookup</span>`;
+          }
+        } else {
+          status.innerHTML = `<span style="color:var(--red)">✕ ${d.msg}</span>`;
+        }
+      });
+  }, 500);
+}
+
+document.getElementById('panForm').addEventListener('submit', function() {
+  const btn = document.getElementById('fetchBtn');
+  btn.disabled = true;
+  btn.textContent = 'Fetching score…';
+});
+</script>
+{% endblock %}

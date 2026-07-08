@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}New Proposal — LendBridge{% endblock %}
+{% block content %}
+<div style="max-width:700px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>Post a Loan Proposal</h1>
+    <p>Set your terms. Borrowers will browse and accept your offer.</p>
+  </div>
+  <div class="card fade-up d1">
+    <form method="POST">
+      <div class="grid-2">
+        <div class="form-group">
+          <label>Loan Amount (₹) *</label>
+          <input type="number" name="amount" id="iamt" placeholder="100000" min="1000" step="1000" required oninput="preview()">
+        </div>
+        <div class="form-group">
+          <label>Annual Interest Rate (%) *</label>
+          <input type="number" name="interest_rate" id="irate" placeholder="12" step="0.5" min="1" max="36" required oninput="preview()">
+        </div>
+        <div class="form-group">
+          <label>Tenure (Months) *</label>
+          <select name="tenure_months" id="iten" onchange="preview()">
+            {% for t in [3,6,9,12,18,24,36,48,60,84,120] %}
+            <option value="{{ t }}" {% if t==12 %}selected{% endif %}>{{ t }} months</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Purpose</label>
+          <select name="purpose">
+            <option value="">Select purpose</option>
+            {% for p in ['Personal','Business','Education','Home Renovation','Medical','Vehicle','Wedding','Travel','Other'] %}
+            <option>{{ p }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Minimum Credit Score</label>
+        <input type="number" name="min_credit_score" placeholder="0 (No minimum)" min="0" max="850" value="0">
+        <div style="font-size:.78rem;color:var(--dim);margin-top:.3rem">0 = no minimum. Higher values filter lower-risk borrowers.</div>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea name="description" rows="3" placeholder="Describe your offer, preferred use of funds, or any conditions…"></textarea>
+      </div>
+
+      <div id="preview" style="margin-bottom:1.25rem;padding:1rem;background:var(--surface2);border-radius:8px;display:none">
+        <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem">📊 Live Preview</div>
+        <div class="grid-3" style="text-align:center">
+          <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Borrower EMI/mo</div><div style="font-family:'Playfair Display',serif;font-size:1.5rem;color:var(--gold)" id="pEmi">—</div></div>
+          <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Total Return</div><div style="font-family:'Playfair Display',serif;font-size:1.5rem" id="pTotal">—</div></div>
+          <div><div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Interest Earned</div><div style="font-family:'Playfair Display',serif;font-size:1.5rem;color:var(--green)" id="pInt">—</div></div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:1rem">
+        <a href="/dashboard" class="btn btn-ghost" style="flex:1;justify-content:center">Cancel</a>
+        <button type="submit" class="btn btn-primary" style="flex:2;justify-content:center;padding:.875rem">Post to Marketplace</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block js %}
+<script>
+let pt;
+function preview(){
+  clearTimeout(pt);pt=setTimeout(()=>{
+    const p=document.getElementById('iamt').value,r=document.getElementById('irate').value,m=document.getElementById('iten').value;
+    if(p&&r&&m){
+      fetch(`/api/emi?p=${p}&r=${r}&m=${m}`).then(x=>x.json()).then(d=>{
+        if(d.emi){
+          const f=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2});
+          document.getElementById('pEmi').textContent=f(d.emi);
+          document.getElementById('pTotal').textContent=f(d.total);
+          document.getElementById('pInt').textContent=f(d.interest);
+          document.getElementById('preview').style.display='block';
+        }
+      });
+    }
+  },400);
+}
+</script>
+{% endblock %}

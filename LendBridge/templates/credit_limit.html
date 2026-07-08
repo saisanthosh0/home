@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}My Credit Limits — LendBridge{% endblock %}
+
+{% block content %}
+<style>
+/* Score ring */
+.ring-wrap{position:relative;width:96px;height:96px;flex-shrink:0}
+.ring-wrap svg{transform:rotate(-90deg)}
+.ring-val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring-num{font-size:1.45rem;font-weight:800}
+.ring-lbl{font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+
+/* Payment type badges */
+.pay-type{display:inline-block;padding:.18rem .55rem;border-radius:8px;font-size:.7rem;font-weight:700}
+.pt-on_time{background:rgba(62,207,142,.12);color:#3ecf8e}
+.pt-grace   {background:rgba(245,158,11,.12);color:#f59e0b}
+.pt-late    {background:rgba(249,115,22,.12);color:#f97316}
+.pt-very_late{background:rgba(239,68,68,.1);color:#ef4444}
+
+/* Progress bar */
+.lim-bar{height:10px;background:var(--surface2);border-radius:5px;overflow:hidden;margin:.4rem 0}
+.lim-fill{height:100%;border-radius:5px;transition:width .6s}
+
+/* Tier table */
+.tier-row{display:grid;grid-template-columns:1fr 80px 80px 100px;gap:.5rem;align-items:center;padding:.5rem .75rem;border-radius:8px;font-size:.82rem}
+.tier-row:nth-child(odd){background:var(--surface2)}
+
+/* Explainer boxes */
+.factor-box{padding:1rem;background:var(--surface2);border-radius:10px;border-left:3px solid var(--border)}
+</style>
+
+<div style="max-width:960px;margin:0 auto">
+
+  <!-- Header -->
+  <div class="page-header fade-up">
+    <h1>&#127881; My Credit Limits</h1>
+    <p>Your pre-approved borrowing capacity with each lender, driven by your repayment history.</p>
+  </div>
+
+  {% if not limits %}
+  <!-- No history yet -->
+  <div class="card fade-up" style="text-align:center;padding:3rem 2rem">
+    <div style="font-size:3rem;margin-bottom:1rem">&#128202;</div>
+    <h2 style="margin-bottom:.5rem">No Credit History Yet</h2>
+    <p style="color:var(--muted);max-width:420px;margin:0 auto 1.5rem">
+      Once you take your first loan and make repayments, your credit limit with each lender
+      will appear here. Consistent on-time payments grow your limit significantly.
+    </p>
+    <a href="/marketplace" class="btn btn-primary">Browse Loans →</a>
+  </div>
+
+  {% else %}
+
+  <!-- How it works explainer (collapsible) -->
+  <details class="card fade-up d1" style="margin-bottom:1.5rem;padding:1.25rem">
+    <summary style="cursor:pointer;font-weight:600;font-size:.9rem;list-style:none;display:flex;align-items:center;justify-content:space-between">
+      <span>&#128161; How your credit limit is calculated</span>
+      <span style="font-size:.75rem;color:var(--muted)">Click to expand</span>
+    </summary>
+    <div style="margin-top:1rem">
+
+      <!-- Formula -->
+      <div style="background:var(--surface2);border-radius:10px;padding:1rem;margin-bottom:1rem;font-size:.85rem;line-height:1.9;font-family:monospace;color:var(--text)">
+        Base&nbsp;Limit &nbsp;= min( Monthly&nbsp;Income &times; 6,&nbsp; &#8377;5,00,000 )<br>
+        Multiplier &nbsp;= 1.0 (starting) &times; each&nbsp;payment&nbsp;factor<br>
+        Final&nbsp;Limit &nbsp;= Base &times; Multiplier &nbsp;(clamped &#8377;5,000 &ndash; 2.5&times;Base)
+      </div>
+
+      <!-- Payment tiers -->
+      <div style="margin-bottom:1rem">
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.5rem">Payment Tier Impact</div>
+        <div class="tier-row" style="font-size:.7rem;font-weight:700;color:var(--muted);background:none">
+          <div>Tier</div><div>Days Late</div><div>Limit &Delta;</div><div>Score &Delta;</div>
+        </div>
+        <div class="tier-row">
+          <div><span class="pay-type pt-on_time">&#127809; On Time</span></div>
+          <div style="color:var(--green)">0 days</div>
+          <div style="color:var(--green)">+4%</div>
+          <div style="color:var(--green)">+8 pts</div>
+        </div>
+        <div class="tier-row">
+          <div><span class="pay-type pt-grace">&#128336; Grace</span></div>
+          <div style="color:var(--amber)">1 – 7 days</div>
+          <div style="color:var(--amber)">+1%</div>
+          <div style="color:var(--amber)">0 pts</div>
+        </div>
+        <div class="tier-row">
+          <div><span class="pay-type pt-late">&#9201; Late</span></div>
+          <div style="color:#f97316">8 – 30 days</div>
+          <div style="color:#f97316">&minus;8%</div>
+          <div style="color:#f97316">&minus;12 pts</div>
+        </div>
+        <div class="tier-row">
+          <div><span class="pay-type pt-very_late">&#128308; Very Late</span></div>
+          <div style="color:#ef4444">&gt; 30 days</div>
+          <div style="color:#ef4444">&minus;20%</div>
+          <div style="color:#ef4444">&minus;25 pts</div>
+        </div>
+      </div>
+
+      <!-- Bonuses -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+        <div class="factor-box" style="border-color:var(--green)">
+          <div style="font-weight:600;font-size:.82rem;margin-bottom:.3rem">&#127881; Completed Loan Bonus</div>
+          <div style="font-size:.78rem;color:var(--muted)">Each fully repaid loan adds +10% to your multiplier with that lender.</div>
+        </div>
+        <div class="factor-box" style="border-color:var(--gold)">
+          <div style="font-weight:600;font-size:.82rem;margin-bottom:.3rem">&#127919; Multiplier Range</div>
+          <div style="font-size:.78rem;color:var(--muted)">Multiplier is capped between 0.20&times; (poor) and 2.50&times; (excellent).</div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <!-- Limit cards per lender -->
+  {% for lim in limits %}
+  {% set sc = lim.repayment_score %}
+  {% set sc_color = lim.score_color %}
+  {% set used_pct = ((lim.used_limit / lim.approved_limit * 100) | int) if lim.approved_limit > 0 else 0 %}
+  {% set avail_pct = (100 - used_pct) %}
+  {% set mult_pct  = ((lim.multiplier / 2.5) * 100) | int %}
+
+  <div class="card fade-up" style="margin-bottom:1.25rem;border-top:3px solid {{ sc_color }}">
+
+    <!-- Card header -->
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+
+      <!-- Lender name + score ring -->
+      <div style="display:flex;align-items:center;gap:1.25rem">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 96 96" width="96" height="96">
+            <circle cx="48" cy="48" r="38" fill="none" stroke="var(--surface2)" stroke-width="8"/>
+            <circle cx="48" cy="48" r="38" fill="none" stroke="{{ sc_color }}" stroke-width="8"
+                    stroke-dasharray="{{ (sc / 100 * 238.76) | round(1) }} 238.76"
+                    stroke-linecap="round"/>
+          </svg>
+          <div class="ring-val">
+            <div class="ring-num" style="color:{{ sc_color }}">{{ sc }}</div>
+            <div class="ring-lbl">/100</div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">Lender</div>
+          <div style="font-weight:700;font-size:1.15rem">{{ lim.lender_name }}</div>
+          <div style="font-size:.78rem;margin-top:.2rem">
+            <span style="padding:.2rem .6rem;border-radius:10px;background:{{ sc_color }}18;color:{{ sc_color }};font-weight:700">
+              {{ lim.score_label }} Repayment
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Key figures -->
+      <div style="display:flex;gap:2rem;flex-wrap:wrap">
+        <div style="text-align:center">
+          <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Available</div>
+          <div style="font-family:'Playfair Display',serif;font-size:1.9rem;color:var(--gold);line-height:1.1">
+            &#8377;{{ "{:,.0f}".format(lim.available_limit) }}
+          </div>
+          <div style="font-size:.7rem;color:var(--muted)">of &#8377;{{ "{:,.0f}".format(lim.approved_limit) }} approved</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Multiplier</div>
+          <div style="font-family:'Playfair Display',serif;font-size:1.9rem;color:
+            {% if lim.multiplier >= 1.1 %}var(--green){% elif lim.multiplier >= 0.9 %}var(--amber){% else %}#ef4444{% endif %};line-height:1.1">
+            {{ "{:.2f}".format(lim.multiplier) }}&times;
+          </div>
+          <div style="font-size:.7rem;color:var(--muted)">
+            {% if lim.multiplier >= 1.5 %}Excellent growth{% elif lim.multiplier >= 1.1 %}Good growth{% elif lim.multiplier >= 0.9 %}Neutral{% elif lim.multiplier >= 0.6 %}Declining{% else %}Low — make timely payments{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Limit usage bar -->
+    <div style="margin-bottom:1.25rem">
+      <div style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:.4rem">
+        <span>Used: &#8377;{{ "{:,.0f}".format(lim.used_limit) }}</span>
+        <span>{{ used_pct }}% utilized</span>
+        <span>Approved: &#8377;{{ "{:,.0f}".format(lim.approved_limit) }}</span>
+      </div>
+      <div class="lim-bar">
+        <div class="lim-fill" style="width:{{ [used_pct, 100]|min }}%;background:{% if used_pct < 60 %}var(--green){% elif used_pct < 85 %}var(--amber){% else %}#ef4444{% endif %}"></div>
+      </div>
+
+      <!-- Multiplier track -->
+      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--dim);margin-bottom:.3rem;margin-top:.75rem">
+        <span>0.20&times; (floor)</span><span>1.00&times; (neutral)</span><span>2.50&times; (max)</span>
+      </div>
+      <div style="height:6px;background:linear-gradient(to right,#ef4444,#f59e0b,#3ecf8e);border-radius:3px;position:relative">
+        <div style="position:absolute;top:-4px;width:14px;height:14px;background:white;border:2px solid {{ sc_color }};border-radius:50%;
+                    left:calc({{ [mult_pct, 96]|min }}% - 7px);box-shadow:0 0 0 3px {{ sc_color }}22"></div>
+      </div>
+    </div>
+
+    <!-- Payment breakdown + stats row -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.25rem">
+
+      <!-- Payment breakdown -->
+      <div style="background:var(--surface2);border-radius:10px;padding:1rem">
+        <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.75rem">
+          Payment Breakdown
+        </div>
+        <div style="display:flex;flex-direction:column;gap:.45rem;font-size:.82rem">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="pay-type pt-on_time">&#127809; On Time</span>
+            <span style="font-weight:700;color:#3ecf8e">{{ lim.on_time }} payments</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="pay-type pt-grace">&#128336; Grace Period</span>
+            <span style="font-weight:700;color:#f59e0b">{{ lim.grace }} payments</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="pay-type pt-late">&#9201; Late (8–30d)</span>
+            <span style="font-weight:700;color:#f97316">{{ lim.late }} payments</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="pay-type pt-very_late">&#128308; Very Late (&gt;30d)</span>
+            <span style="font-weight:700;color:#ef4444">{{ lim.very_late }} payments</span>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:.4rem;display:flex;justify-content:space-between;align-items:center">
+            <span style="color:var(--muted)">Total Payments</span>
+            <span style="font-weight:700">{{ lim.total_payments }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loan summary -->
+      <div style="background:var(--surface2);border-radius:10px;padding:1rem">
+        <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.75rem">
+          Loan Summary
+        </div>
+        <div style="display:flex;flex-direction:column;gap:.5rem;font-size:.82rem">
+          <div style="display:flex;justify-content:space-between">
+            <span style="color:var(--muted)">Completed Loans</span>
+            <span style="font-weight:700;color:var(--green)">{{ lim.completed_loans }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between">
+            <span style="color:var(--muted)">Total Borrowed</span>
+            <span style="font-weight:700">&#8377;{{ "{:,.0f}".format(lim.total_borrowed) }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between">
+            <span style="color:var(--muted)">Total Repaid</span>
+            <span style="font-weight:700;color:var(--green)">&#8377;{{ "{:,.0f}".format(lim.total_repaid) }}</span>
+          </div>
+          {% if lim.last_payment %}
+          <div style="display:flex;justify-content:space-between">
+            <span style="color:var(--muted)">Last Payment</span>
+            <span style="font-weight:700">{{ lim.last_payment }}</span>
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Tip to improve -->
+        {% if lim.repayment_score < 65 %}
+        <div style="margin-top:.875rem;padding:.6rem .75rem;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:8px;font-size:.73rem;color:#f59e0b;line-height:1.5">
+          &#128161; Pay your next EMI at least 1 day early to start recovering your limit.
+        </div>
+        {% elif lim.repayment_score >= 80 %}
+        <div style="margin-top:.875rem;padding:.6rem .75rem;background:rgba(62,207,142,.07);border:1px solid rgba(62,207,142,.18);border-radius:8px;font-size:.73rem;color:var(--green);line-height:1.5">
+          &#127881; Excellent track record! Keep it up to reach the 2.5&times; maximum limit.
+        </div>
+        {% endif %}
+      </div>
+
+    </div>
+
+    <!-- Projection: what happens if you pay on time for next 3 months -->
+    <div style="background:rgba(201,168,76,.05);border:1px solid rgba(201,168,76,.15);border-radius:10px;padding:.875rem 1rem">
+      <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--gold);margin-bottom:.6rem">
+        &#128200; What happens if you pay on time next 3 months?
+      </div>
+      {% set projected_mult = [lim.multiplier * (1.04 ** 3), 2.5] | min %}
+      {% set base = [user.monthly_income * 6, 500000] | min if user.monthly_income else 50000 %}
+      {% set projected_limit = ([projected_mult * base, 5000] | max // 1000 | int) * 1000 %}
+      <div style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap">
+        <div>
+          <div style="font-size:.68rem;color:var(--muted)">Current Limit</div>
+          <div style="font-weight:700;font-size:1rem">&#8377;{{ "{:,.0f}".format(lim.approved_limit) }}</div>
+        </div>
+        <div style="font-size:1.25rem;color:var(--muted)">&#8594;</div>
+        <div>
+          <div style="font-size:.68rem;color:var(--muted)">Projected Limit</div>
+          <div style="font-weight:700;font-size:1rem;color:var(--green)">&#8377;{{ "{:,.0f}".format(projected_limit) }}</div>
+        </div>
+        <div style="font-size:.75rem;color:var(--muted);flex:1;min-width:140px">
+          3 on-time payments would grow your multiplier to {{ "{:.2f}".format(projected_mult) }}&times;
+        </div>
+      </div>
+    </div>
+
+  </div>
+  {% endfor %}
+
+  {% endif %}
+</div>
+{% endblock %}

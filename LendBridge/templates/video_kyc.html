@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Video KYC — LendBridge{% endblock %}
+{% block content %}
+<style>
+#video-container{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3;max-width:480px;margin:0 auto}
+#videoEl{width:100%;height:100%;object-fit:cover;display:block}
+.face-guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-60%);width:180px;height:240px;border:3px solid rgba(201,168,76,.8);border-radius:50%;pointer-events:none;animation:gp 2s ease-in-out infinite}
+@keyframes gp{0%,100%{border-color:rgba(201,168,76,.4)}50%{border-color:rgba(201,168,76,1)}}
+.step-chip{display:inline-flex;align-items:center;gap:.5rem;padding:.4rem .875rem;border-radius:20px;font-size:.78rem;font-weight:600;border:1px solid var(--border)}
+.step-chip.done{background:rgba(62,207,142,.12);color:var(--green);border-color:rgba(62,207,142,.3)}
+.step-chip.active{background:rgba(201,168,76,.12);color:var(--gold);border-color:rgba(201,168,76,.3)}
+.step-chip.wait{background:var(--surface2);color:var(--muted)}
+</style>
+
+<div style="max-width:560px;margin:0 auto">
+  <div class="page-header fade-up">
+    <h1>Video KYC</h1>
+    <p>Live face verification confirms you are the same person whose documents were submitted. Takes under 30 seconds.</p>
+  </div>
+
+  {% if user.video_kyc_verified %}
+  <div class="card fade-up" style="text-align:center;padding:2.5rem;border-color:rgba(62,207,142,.3);margin-bottom:1.5rem">
+    <div style="font-size:3.5rem;margin-bottom:1rem">✅</div>
+    <div style="font-size:1.2rem;font-weight:700;color:var(--green);margin-bottom:.5rem">Video KYC Complete</div>
+    <div style="font-size:.85rem;color:var(--muted);margin-bottom:1.5rem">Your identity has been verified via live camera.</div>
+    <div style="display:flex;gap:.75rem;justify-content:center">
+      <a href="/dashboard" class="btn btn-outline">← Dashboard</a>
+      <button onclick="document.getElementById('verify-section').style.display='block';this.closest('.card').style.display='none'" class="btn btn-ghost">Re-verify</button>
+    </div>
+  </div>
+  <div id="verify-section" style="display:none">
+  {% else %}
+  <div id="verify-section">
+  {% endif %}
+
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem" class="fade-up d1">
+    <div class="step-chip active" id="s1">📷 1. Allow Camera</div>
+    <div class="step-chip wait"   id="s2">👤 2. Align Face</div>
+    <div class="step-chip wait"   id="s3">✅ 3. Verify</div>
+  </div>
+
+  <div class="card fade-up d1" style="padding:1rem;margin-bottom:1.5rem">
+    <div id="video-container">
+      <video id="videoEl" autoplay playsinline muted></video>
+      <div class="face-guide"></div>
+    </div>
+    <div id="camStatus" style="text-align:center;margin-top:.875rem;font-size:.85rem;color:var(--muted)">
+      Click Start Camera to begin
+    </div>
+  </div>
+
+  <div style="padding:.875rem 1rem;background:rgba(74,158,255,.06);border:1px solid rgba(74,158,255,.15);border-radius:8px;margin-bottom:1.5rem;font-size:.8rem;color:var(--muted);line-height:1.7" class="fade-up d2">
+    <strong style="color:var(--blue)">For best results:</strong><br>
+    Face the camera directly inside the oval guide. Good lighting required — avoid bright windows behind you. Remove sunglasses. Hold still when capturing.
+  </div>
+
+  <div id="resultBox" style="display:none;padding:1rem 1.25rem;border-radius:8px;margin-bottom:1.5rem;font-size:.875rem;line-height:1.5"></div>
+
+  <div style="display:flex;gap:.75rem" class="fade-up d2">
+    <button id="startBtn"   class="btn btn-outline"  style="flex:1;justify-content:center" onclick="startCamera()">📷 Start Camera</button>
+    <button id="captureBtn" class="btn btn-primary"  style="flex:1;justify-content:center;display:none" onclick="captureAndVerify()">📸 Capture &amp; Verify</button>
+    <button id="retryBtn"   class="btn btn-ghost"    style="flex:1;justify-content:center;display:none" onclick="retry()">🔄 Retry</button>
+  </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+var stream = null;
+function startCamera(){
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false})
+    .then(function(s){
+      stream=s;
+      document.getElementById('videoEl').srcObject=s;
+      document.getElementById('camStatus').textContent='Camera active — position your face in the oval';
+      document.getElementById('camStatus').style.color='var(--green)';
+      document.getElementById('startBtn').style.display='none';
+      document.getElementById('captureBtn').style.display='flex';
+      document.getElementById('s1').className='step-chip done';
+      document.getElementById('s2').className='step-chip active';
+    })
+    .catch(function(){
+      document.getElementById('camStatus').textContent='Camera access denied. Allow camera in browser settings.';
+      document.getElementById('camStatus').style.color='var(--red)';
+    });
+}
+function captureAndVerify(){
+  var v=document.getElementById('videoEl');
+  var c=document.createElement('canvas');
+  c.width=v.videoWidth||640; c.height=v.videoHeight||480;
+  c.getContext('2d').drawImage(v,0,0);
+  var img=c.toDataURL('image/jpeg',0.85);
+  document.getElementById('captureBtn').disabled=true;
+  document.getElementById('captureBtn').textContent='Verifying…';
+  document.getElementById('s2').className='step-chip done';
+  document.getElementById('s3').className='step-chip active';
+  fetch('/video-kyc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:img})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      var rb=document.getElementById('resultBox');
+      rb.style.display='block';
+      if(d.success){
+        rb.style.cssText='display:block;padding:1rem 1.25rem;border-radius:8px;margin-bottom:1.5rem;font-size:.875rem;background:rgba(62,207,142,.08);border:1px solid rgba(62,207,142,.3);color:var(--green)';
+        rb.innerHTML='<strong>✅ Face Verified!</strong><br>'+d.verdict;
+        document.getElementById('s3').className='step-chip done';
+        stopCamera();
+        document.getElementById('captureBtn').style.display='none';
+        setTimeout(function(){location.reload();},1800);
+      } else {
+        rb.style.cssText='display:block;padding:1rem 1.25rem;border-radius:8px;margin-bottom:1.5rem;font-size:.875rem;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);color:var(--red)';
+        rb.innerHTML='<strong>❌ Failed</strong><br>'+d.error;
+        document.getElementById('captureBtn').style.display='none';
+        document.getElementById('retryBtn').style.display='flex';
+        document.getElementById('s3').className='step-chip wait';
+      }
+    })
+    .catch(function(){
+      document.getElementById('captureBtn').disabled=false;
+      document.getElementById('captureBtn').textContent='📸 Capture & Verify';
+    });
+}
+function stopCamera(){ if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;} }
+function retry(){
+  document.getElementById('resultBox').style.display='none';
+  document.getElementById('retryBtn').style.display='none';
+  document.getElementById('captureBtn').style.display='none';
+  document.getElementById('startBtn').style.display='flex';
+  document.getElementById('s1').className='step-chip active';
+  document.getElementById('s2').className='step-chip wait';
+  document.getElementById('s3').className='step-chip wait';
+  document.getElementById('camStatus').textContent='Click Start Camera to begin';
+  document.getElementById('camStatus').style.color='var(--muted)';
+}
+window.addEventListener('beforeunload',stopCamera);
+</script>
+{% endblock %}
